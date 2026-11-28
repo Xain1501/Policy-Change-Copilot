@@ -3,7 +3,7 @@
 > Agent memory file. In a new session: read this file and `AGENT_INSTRUCTIONS.md` first, then resume at the first unfinished item.
 
 ## Current status
-**Phase 1 DONE.** Next: Phase 2 — Evaluator & bounds (`evaluator.py`, `bounds.py`), then CHECKPOINT C2.
+**Phase 2 DONE — waiting at CHECKPOINT C2** (students to review bounds table). Next after go-ahead: Phase 3 — Semantic diff.
 
 ## Done
 - Read `AGENT_INSTRUCTIONS.md` fully (416 lines), `README.md`, `data/README.md`, `requirements.txt`, `.env.example`, `.gitignore`.
@@ -19,8 +19,12 @@
 - **Phase 1 (2026-11-28):** `src/copilot/policy.py` — `load_policy_file`, `parse_policy_text`, `semantic_key`, `canonical_rules`. Tests `tests/test_policy.py`: 43 passed. Real Istio policies: 12 SUCCESS / 15 UNSUPPORTED / 0 crashes. S13 → UNSUPPORTED (names `jwt-allow`/`requestPrincipals` and `ext-authz`/CUSTOM); S14 new.yaml → ERROR with line number.
   - Design notes: rules keep file order (for "rule N" in diffs); value lists and from/to entries sorted+deduped; empty lists dropped (= absent, as in Istio); `semantic_key()` also sorts rules and policies for order-insensitive equality (S12 old/new produce identical normalized forms). AUDIT policies dropped with a warning; `istio.io/dry-run` policies analysed as enforced, with a warning. UNSUPPORTED/ERROR return `policies: []`.
 
+- **Phase 2 (2026-11-28):** `src/copilot/evaluator.py` (Kleene `k_and/k_or/k_not`, `match`, `decide`), `src/copilot/bounds.py` (`validate_observations`, `compute_bounds` with identical-policy short-circuit, `analyze`). Tests: `tests/conftest.py`, `tests/test_bounds.py`, `tests/test_reference_table.py`. **pytest: 135 passed.** Reference table (Section 5.4) reproduced exactly — 36/36 cells, first run. All 5.6 invariants green. S13 → UNSUPPORTED, S14 → ERROR (line 8), S01+corrupt → INCONSISTENT (5 invalid records; first at line 8: 'method' is int).
+  - `analyze()` status precedence: policy ERROR > UNSUPPORTED > observation INCONSISTENT/ERROR > SUCCESS. Result also carries `short_circuit_identical_policies` and `warnings`.
+
 ## Next
-1. Phase 2 — `evaluator.py` (Kleene T/F/U, matching, decision), `bounds.py` (`validate_observations`, `compute_bounds`, `analyze`); tests `test_bounds.py`, `test_reference_table.py` (must reproduce Section 5.4 table exactly). Then **CHECKPOINT C2**.
+1. **CHECKPOINT C2** — show table + invariants; ask "Do these numbers look sensible? Anything in the engine to explain before the AI part?" Wait for go-ahead.
+2. Phase 3 — `diff.py` + tests.
 
 ## Decisions
 - **LLM provider: Groq free tier** (OpenAI-compatible) → `LLM_PROVIDER=openai_compat`, `OPENAI_BASE_URL=https://api.groq.com/openai/v1`. Model to be confirmed from the student's Groq console (must support tool calling). Free-tier rate limits matter for the Phase 10 eval (C4).
@@ -36,7 +40,7 @@
 - [x] C1 — environment & provider questions
 - [x] Phase 0 — Setup
 - [x] Phase 1 — Policy parsing
-- [ ] Phase 2 — Evaluator & bounds → C2
+- [x] Phase 2 — Evaluator & bounds → C2 (awaiting student go-ahead)
 - [ ] Phase 3 — Semantic diff
 - [ ] Phase 4 — LLM adapter → C3a
 - [ ] Phase 5 — Tools & sandbox
@@ -61,3 +65,4 @@ First-time setup on a new machine (e.g. the Windows teammate):
 Checks:
 - `python scripts/check_dataset.py`  — dataset sanity check
 - `python -m pytest -q`               — run tests (LLM tests skipped by default; `-m llm` to include)
+- `python -m pytest -q tests/test_reference_table.py -v` — show the reference-table check per cell
