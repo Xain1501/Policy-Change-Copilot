@@ -3,7 +3,7 @@
 > Agent memory file. In a new session: read this file and `AGENT_INSTRUCTIONS.md` first, then resume at the first unfinished item.
 
 ## Current status
-**Phase 2 DONE — waiting at CHECKPOINT C2** (students to review bounds table). Next after go-ahead: Phase 3 — Semantic diff.
+**C2 passed (with fixes, committed as "Phase 2: engine + C2 fixes").** Now: Phase 3 — Semantic diff.
 
 ## Done
 - Read `AGENT_INSTRUCTIONS.md` fully (416 lines), `README.md`, `data/README.md`, `requirements.txt`, `.env.example`, `.gitignore`.
@@ -17,14 +17,22 @@
 - **Phase 0 (2026-11-28):** installed git 2.43 + python3.12-venv; `git init -b main`; `.venv` with requirements (anthropic 2.14, openai 3.60, pytest 9.2, python-dotenv 1.2.4, PyYAML 6.0.4, rich 15.0); `pytest.ini` (pythonpath=src, `llm` marker skipped by default); `src/copilot/__init__.py`; `scripts/check_dataset.py` → 1000/1000/1000/60 records, 14 scenario pairs, manifest present, 27 real policies — DATASET OK. `pytest` runs (0 tests, exit 5 = "no tests collected", acceptable). VS Code auto-save enabled.
 
 - **Phase 1 (2026-11-28):** `src/copilot/policy.py` — `load_policy_file`, `parse_policy_text`, `semantic_key`, `canonical_rules`. Tests `tests/test_policy.py`: 43 passed. Real Istio policies: 12 SUCCESS / 15 UNSUPPORTED / 0 crashes. S13 → UNSUPPORTED (names `jwt-allow`/`requestPrincipals` and `ext-authz`/CUSTOM); S14 new.yaml → ERROR with line number.
-  - Design notes: rules keep file order (for "rule N" in diffs); value lists and from/to entries sorted+deduped; empty lists dropped (= absent, as in Istio); `semantic_key()` also sorts rules and policies for order-insensitive equality (S12 old/new produce identical normalized forms). AUDIT policies dropped with a warning; `istio.io/dry-run` policies analysed as enforced, with a warning. UNSUPPORTED/ERROR return `policies: []`.
+  - Design notes: rules keep file order (for "rule N" in diffs); value lists and from/to entries sorted+deduped; empty lists dropped (= absent, as in Istio); `semantic_key()` also sorts rules and policies for order-insensitive equality (S12 old/new produce identical normalized forms). AUDIT policies dropped with a warning. Dry-run: see C2 fixes below (default changed). UNSUPPORTED/ERROR return `policies: []`.
 
 - **Phase 2 (2026-11-28):** `src/copilot/evaluator.py` (Kleene `k_and/k_or/k_not`, `match`, `decide`), `src/copilot/bounds.py` (`validate_observations`, `compute_bounds` with identical-policy short-circuit, `analyze`). Tests: `tests/conftest.py`, `tests/test_bounds.py`, `tests/test_reference_table.py`. **pytest: 135 passed.** Reference table (Section 5.4) reproduced exactly — 36/36 cells, first run. All 5.6 invariants green. S13 → UNSUPPORTED, S14 → ERROR (line 8), S01+corrupt → INCONSISTENT (5 invalid records; first at line 8: 'method' is int).
   - `analyze()` status precedence: policy ERROR > UNSUPPORTED > observation INCONSISTENT/ERROR > SUCCESS. Result also carries `short_circuit_identical_policies` and `warnings`.
 
+- **C2 review fixes (2026-11-28)** — requested by students:
+  1. **Corrupt logs:** validator is correct — `obs_corrupt.jsonl` has 60 records of which **exactly 5 are invalid by design** (generator corrupts indices 7, 21, 40 → `method=123`; 13, 50 → `path` removed → lines 8, 14, 22, 41, 51). Confirmed 3 ways (generator code, independent recount, diff vs `obs_complete`: exactly those 5 lines differ). Not capped. The "60 records with schema violations" in data/README means "a 60-record file containing violations". Message now says "5 of 60 records … are invalid (showing 5 example(s))"; result has `total_records`. Tests pin `invalid_count == 5`, `valid_count == 55`, lines; plus a test that `invalid_count` is not capped by the 5-example limit.
+  2. **Per-request soundness test** (`test_per_request_soundness`, 24 cases S01–S12 × partial/sparse) via new `bounds.classify_requests` (the same function `compute_bounds` counts). 341 definite-change claims + 850 true changes checked, 0 violations. Mutation check: an unsound engine is caught (174 violations). Plus `test_masked_files_line_up_with_complete` (precondition).
+  3. **Dry-run default now matches Istio:** `istio.io/dry-run: "true"` policies are NOT enforced → left out of decisions, listed in a warning and in `dry_run_policies` (and not validated, since they cannot affect decisions). `simulate_dry_run=True` (on `load_policy_file`, `parse_policy_text`, `analyze`) analyses them as enforced. Real files: `dry-run-allow`, `dry-run-allow-and-deny` → no enforced policies; `dry-run-mix` → only `httpbin-2` enforced; `tcp-dry-run-mix` stays UNSUPPORTED (`operation.ports` is in the enforced policy). Counts unchanged: 12 SUCCESS / 15 UNSUPPORTED in both modes.
+  4. **Specific unsupported fields:** results now include `unsupported_fields` (e.g. `source.requestPrincipals`, `action: CUSTOM`, `rule.when`, `operation.paths (path template {...})`). Table for the 15 real files shown to students (kept in chat log; regenerate with the snippet in Commands).
+  5. **S08 = S07 swapped:** `S07/old.yaml == S08/new.yaml` and `S07/new.yaml == S08/old.yaml` byte-for-byte → identical totals with mirrored direction (38 newly denied vs 38 newly allowed).
+  - Empty-list behaviour kept as is (students confirmed).
+  - **pytest: 165 passed.**
+
 ## Next
-1. **CHECKPOINT C2** — show table + invariants; ask "Do these numbers look sensible? Anything in the engine to explain before the AI part?" Wait for go-ahead.
-2. Phase 3 — `diff.py` + tests.
+1. Phase 3 — `diff.py` (`diff_policies`) + tests (S01 paths changed, S06 `admin-deny` added, S07 rule removed, S12 `semantic_equal`).
 
 ## Decisions
 - **LLM provider: Groq free tier** (OpenAI-compatible) → `LLM_PROVIDER=openai_compat`, `OPENAI_BASE_URL=https://api.groq.com/openai/v1`. Model to be confirmed from the student's Groq console (must support tool calling). Free-tier rate limits matter for the Phase 10 eval (C4).
@@ -40,7 +48,7 @@
 - [x] C1 — environment & provider questions
 - [x] Phase 0 — Setup
 - [x] Phase 1 — Policy parsing
-- [x] Phase 2 — Evaluator & bounds → C2 (awaiting student go-ahead)
+- [x] Phase 2 — Evaluator & bounds → C2 ✔ (fixes applied)
 - [ ] Phase 3 — Semantic diff
 - [ ] Phase 4 — LLM adapter → C3a
 - [ ] Phase 5 — Tools & sandbox
@@ -66,3 +74,5 @@ Checks:
 - `python scripts/check_dataset.py`  — dataset sanity check
 - `python -m pytest -q`               — run tests (LLM tests skipped by default; `-m llm` to include)
 - `python -m pytest -q tests/test_reference_table.py -v` — show the reference-table check per cell
+- Unsupported-field table for real Istio files:
+  `python -c "import sys; sys.path.insert(0,'src'); from pathlib import Path; from copilot.policy import load_policy_file as L; [print(p.name, '->', ', '.join(r['unsupported_fields'])) for p in sorted(Path('data/real_istio_policies').glob('*.yaml')) for r in [L(p)] if r['status']=='UNSUPPORTED']"`

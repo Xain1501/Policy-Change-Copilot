@@ -118,6 +118,24 @@ spec: {action: AUDIT, rules: [{}]}
     assert any("AUDIT" in w for w in res["warnings"])
 
 
+def test_dry_run_left_out_by_default_and_listed():
+    res = load_policy_file(DATA / "real_istio_policies" / "dry-run-allow-in.yaml")
+    assert res["status"] == "SUCCESS" and res["policies"] == []
+    assert res["dry_run_policies"] == ["httpbin-1"]
+    assert any("not enforced" in w and "'httpbin-1'" in w for w in res["warnings"])
+
+
+def test_dry_run_simulated_as_enforced():
+    res = load_policy_file(DATA / "real_istio_policies" / "dry-run-allow-in.yaml", simulate_dry_run=True)
+    assert res["status"] == "SUCCESS" and [p["name"] for p in res["policies"]] == ["httpbin-1"]
+    assert any("AS IF ENFORCED" in w for w in res["warnings"])
+
+
+def test_unsupported_fields_are_specific():
+    res = load_policy_file(SCEN / "S13_unsupported_feature" / "new.yaml")
+    assert res["unsupported_fields"] == ["action: CUSTOM", "source.requestPrincipals"]
+
+
 @pytest.mark.parametrize("path", REAL, ids=lambda p: p.name)
 def test_real_istio_policies_never_raise(path):
     res = load_policy_file(path)

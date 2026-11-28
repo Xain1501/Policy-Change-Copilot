@@ -4,7 +4,8 @@ import json
 import pytest
 from conftest import OBS_SETS, SUCCESS_IDS, SCEN_DIRS, obs_path, run
 
-from copilot.bounds import compute_bounds, validate_observations
+from copilot.bounds import (NEWLY_ALLOWED, NEWLY_DENIED, POSSIBLE, UNCHANGED, analyze,
+                            classify_requests, compute_bounds, validate_observations)
 from copilot.evaluator import F, T, U, decide, k_and, k_not, k_or, match
 from copilot.policy import load_policy_file
 
@@ -81,10 +82,22 @@ def test_observation_counts():
 
 
 def test_corrupt_observations_inconsistent():
+    """obs_corrupt has 60 records; the generator corrupts exactly 5 of them
+    (indices 7, 21, 40: method=123; indices 13, 50: 'path' removed) -> lines 8, 14, 22, 41, 51."""
     res = validate_observations(obs_path("corrupt"))
     assert res["status"] == "INCONSISTENT"
-    assert res["invalid_count"] > 0 and 1 <= len(res["examples"]) <= 5
-    assert all({"line", "problem"} <= set(e) for e in res["examples"])
+    assert res["total_records"] == 60
+    assert res["invalid_count"] == 5 and res["valid_count"] == 55
+    assert [e["line"] for e in res["examples"]] == [8, 14, 22, 41, 51]
+    assert "5 of 60" in res["message"]
+
+
+def test_invalid_count_is_not_capped_by_examples(tmp_path):
+    """invalid_count is the true total even when only 5 examples are listed."""
+    f = tmp_path / "o.jsonl"
+    f.write_text("\n".join(json.dumps({"id": i, "method": 1}) for i in range(12)) + "\n", encoding="utf-8")
+    res = validate_observations(f)
+    assert res["invalid_count"] == 12 and len(res["examples"]) == 5 and "12 of 12" in res["message"]
 
 
 def test_missing_observation_file_is_error(tmp_path):
@@ -135,11 +148,71 @@ def test_inv4_tightening(sid):
     assert s["lower"] <= p["lower"] <= c["lower"] == c["upper"] <= p["upper"] <= s["upper"]
 
 
+def _labels(sid: str, obs: str) -> dict:
+    """{request id: label} using the real classifier used by compute_bounds."""
+    d = SCEN_DIRS[sid]
+    old = load_policy_file(d / "old.yaml")["policies"]
+    new = load_policy_file(d / "new.yaml")["policies"]
+    recs = validate_observations(obs_path(obs))["records"]
+    return dict(zip((r["id"] for r in recs), classify_requests(old, new, recs)))
+
+
+def test_masked_files_line_up_with_complete():
+    """Precondition for the per-request test: same ids; every known masked value equals complete."""
+    full = {r["id"]: r for r in validate_observations(obs_path("complete"))["records"]}
+    for obs in ("partial", "sparse"):
+        recs = validate_observations(obs_path(obs))["records"]
+        assert {r["id"] for r in recs} == set(full)
+        for r in recs:
+            for k in ("method", "path", "source_principal", "source_namespace"):
+                assert r[k] is None or r[k] == full[r["id"]][k]
+
+
+@pytest.mark.parametrize("obs", ["partial", "sparse"])
+@pytest.mark.parametrize("sid", SUCCESS_IDS)
+def test_per_request_soundness(sid, obs):
+    """Request-level soundness, not just totals:
+    (a) a definite change on masked logs is the same definite change on complete logs;
+    (b) every change on complete logs is a definite or possible change on masked logs."""
+    exact, masked = _labels(sid, "complete"), _labels(sid, obs)
+    assert POSSIBLE not in exact.values()                       # complete logs have no unknowns
+    for rid, lab in masked.items():
+        if lab in (NEWLY_DENIED, NEWLY_ALLOWED):
+            assert exact[rid] == lab, (sid, obs, rid, lab, exact[rid])
+    for rid, lab in exact.items():
+        if lab != UNCHANGED:
+            assert masked[rid] in (lab, POSSIBLE), (sid, obs, rid, lab, masked[rid])
+
+
 def test_inv5_failure_statuses():
     for obs in OBS_SETS:
         assert run("S13", obs)["status"] == "UNSUPPORTED"
         assert run("S14", obs)["status"] == "ERROR"
     assert run("S01", "corrupt")["status"] == "INCONSISTENT"
+
+
+DRY_RUN_DENY = """apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata: {name: block-admin-dry, annotations: {"istio.io/dry-run": "true"}}
+spec:
+  action: DENY
+  rules: [{to: [{operation: {paths: ["/admin/*"]}}]}]
+"""
+
+
+def test_dry_run_policy_not_enforced_by_default(tmp_path):
+    """Adding a dry-run DENY changes nothing (Istio does not enforce it) unless simulated."""
+    old = tmp_path / "old.yaml"
+    new = tmp_path / "new.yaml"
+    old.write_text("", encoding="utf-8")
+    new.write_text(DRY_RUN_DENY, encoding="utf-8")
+    default = analyze(old, new, obs_path("complete"))
+    assert default["status"] == "SUCCESS" and default["lower"] == default["upper"] == 0
+    assert default["dry_run_policies"]["new"] == ["block-admin-dry"]
+    assert any("not enforced" in w and "block-admin-dry" in w for w in default["warnings"])
+    simulated = analyze(old, new, obs_path("complete"), simulate_dry_run=True)
+    assert simulated["lower"] > 0 and simulated["definite_newly_denied"] == simulated["lower"]
+    assert any("AS IF ENFORCED" in w for w in simulated["warnings"])
 
 
 def test_result_fields_consistent():
