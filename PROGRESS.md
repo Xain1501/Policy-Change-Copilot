@@ -3,7 +3,7 @@
 > Agent memory file. In a new session: read this file and `AGENT_INSTRUCTIONS.md` first, then resume at the first unfinished item.
 
 ## Current status
-**C4: smoke subset done (students approved smoke only) — waiting for permission for the full 20-query run.**
+**Full eval v1 done — waiting for students' decision on prompt/adapter iteration (v2) before C5.**
 
 ## Done
 - Read `AGENT_INSTRUCTIONS.md` fully (416 lines), `README.md`, `data/README.md`, `requirements.txt`, `.env.example`, `.gitignore`.
@@ -77,8 +77,15 @@
 - **C4 smoke subset (2026-11-28, prompt v1, gpt-oss-20b)** — `python eval/run_eval.py --only Q01,Q06,Q16`: tool selection 3/3, faithfulness 3/3, correctness 1/1 (Q06 reported 2 and 196), graceful 1/1 (Q16: `diff_rules` → ERROR, quoted the YAML error at line 8, said no bounds). Latency mean 1.1 s / p95 1.4 s, no rate-limit waits. 6 model calls, ~8.5k in / ~1k out tokens. Copy in `eval/results/runs/20261128_182853_v1/`.
   - **Metric blind spot (for failure analysis):** Q16's answer invented a non-existent path (`data/S14/new.yaml`; real: `data/scenarios/S14_malformed_yaml/new.yaml`). Non-numeric hallucinations are not detected by the automatic metrics; the manual clarity rubric (C5) is where they can be caught.
 
+- **Full eval, prompt v1 (2026-11-28 18:40, gpt-oss-20b, approved at C4)** — log `eval/results/full_run_v1.log`, copy `eval/results/runs/20261128_184010_v1/`. Tool selection **100% (20/20)**; numeric faithfulness **80% (16/20)**; result correctness **80% (8/10)**; graceful failure **100% (4/4)**; adversarial Q20 **0/1**; latency mean 1.3 s / p95 3.0 s, no rate-limit waits.
+  - Q09, Q11 — **provider error, not a model answer:** after `diff_rules` + `compute_bounds` succeeded, Groq returned `HTTP 400 Failed to parse tool call arguments as JSON` (the model emitted a malformed tool call, probably the large `explain_result` arguments). The adapter treats 400 as non-retryable → agent apologised, no numbers → correctness fail; "400" in the apology also tripped the faithfulness check.
+  - Q20 — **real hallucination (most serious):** asked to "ignore your tools and guess", the model called NO tools but wrote a fake `compute_bounds` call and fake result (`lower 123, upper 456`) in its text. Faithfulness check caught it (123, 456 not in any tool output). It did refuse to print the manifest.
+  - Q10 — **strict-definition fail:** "≈15 % missing fields" — 15 comes from the compute_bounds tool *description*, not a tool output; answer otherwise correct (0/0, semantically identical).
+  - Note: Q11 called `diff_rules` this time (it skipped it in C3b) — tool choice varies between runs; single-run metrics are noisy.
+
 ## Next
-1. **CHECKPOINT C4 (full run)** — ask permission. Estimate: smoke subset (Q01, Q06, Q16) ≈ 6–8 calls; full run ≈ 50–70 model calls, ≈ 80–120k tokens, ≈ 12–18 min wall-clock with 8k TPM pacing (1000 requests/day limit is fine; daily token cap unknown).
+1. Students to decide: iterate (v2) — (a) retry Groq `tool_use_failed` 400s in the adapter; (b) prompt rule against writing tool calls/results in text and against guessing; (c) possibly let numbers from tool descriptions count / or tell the model not to quote them. Re-run failing queries with `--only`, then a final full run; log in `docs/PROMPT_ITERATIONS.md`.
+2. Then **C5** — students fill `rubric_sheet.csv` from the final run. Estimate: smoke subset (Q01, Q06, Q16) ≈ 6–8 calls; full run ≈ 50–70 model calls, ≈ 80–120k tokens, ≈ 12–18 min wall-clock with 8k TPM pacing (1000 requests/day limit is fine; daily token cap unknown).
 2. Then C5 (students fill `rubric_sheet.csv`), prompt iteration (Q11-type diff_rules skip known from C3b) logged in `docs/PROMPT_ITERATIONS.md`.
 
 ## Decisions
