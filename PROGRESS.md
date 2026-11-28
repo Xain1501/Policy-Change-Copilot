@@ -3,7 +3,9 @@
 > Agent memory file. In a new session: read this file and `AGENT_INSTRUCTIONS.md` first, then resume at the first unfinished item.
 
 ## Current status
-**Phase 10 iterations done (final: prompt v3, all automatic metrics 100 %) — waiting at CHECKPOINT C5** (students fill `eval/results/rubric_sheet.csv`).
+**Phase 10 iterations done (final: prompt v3, all automatic metrics 100 %) — waiting at CHECKPOINT C5:** students score `docs/rubric_sheet_v3.csv` (committed copy of the final v3 run's rubric). Also still needed for Phase 11: title-page details.
+
+Snapshot (2026-11-28): 16 commits on `main`; `pytest -q` → 305 passed, 3 deselected (live-LLM tests); `src/copilot/` 1696 lines (1231 code lines excl. blanks/comments/docstrings — top of the spec's 800–1200 target); tests 1243 lines; `eval/run_eval.py` 320 lines. Model `openai/gpt-oss-20b` on Groq; `PROMPT_VERSION = "v3"`.
 
 ## Done
 - Read `AGENT_INSTRUCTIONS.md` fully (416 lines), `README.md`, `data/README.md`, `requirements.txt`, `.env.example`, `.gitignore`.
@@ -91,19 +93,26 @@
   - pytest: 305 passed, 3 deselected.
 
 ## Next
-1. **CHECKPOINT C5** — students score `eval/results/rubric_sheet.csv` (two raters, 0–2 each in `rater_a` / `rater_b`), then `python eval/run_eval.py --score-rubric eval/results/rubric_sheet.csv`; add the mean to `eval_summary.md` / report.
-2. Phase 11 — docs (README, ARCHITECTURE, REPORT, VIVA_NOTES) → C6. Estimate: smoke subset (Q01, Q06, Q16) ≈ 6–8 calls; full run ≈ 50–70 model calls, ≈ 80–120k tokens, ≈ 12–18 min wall-clock with 8k TPM pacing (1000 requests/day limit is fine; daily token cap unknown).
-2. Then C5 (students fill `rubric_sheet.csv`), prompt iteration (Q11-type diff_rules skip known from C3b) logged in `docs/PROMPT_ITERATIONS.md`.
+1. **CHECKPOINT C5** — two students independently score every answer in `docs/rubric_sheet_v3.csv` (0 = unclear/wrong, 1 = partly clear, 2 = clear and correct) in columns `rater_a` / `rater_b`; then `python eval/run_eval.py --score-rubric docs/rubric_sheet_v3.csv` → rater means, combined mean, exact-agreement count. Record the result here and in `docs/PROMPT_ITERATIONS.md` / the report (metric 6).
+2. **Phase 11** — `README.md`, `docs/ARCHITECTURE.md`, `docs/REPORT.md`, `docs/VIVA_NOTES.md` → **CHECKPOINT C6** (export as .docx/PDF?). Needs title-page details from the students.
+3. Phase 12 — `FypBackend` skeleton + `BOUNDS_BACKEND=fyp` → **CHECKPOINT C7** (where is the FYP code?).
+4. Phase 13 — final verification (`pytest -q`, `docs/DEMO_TRANSCRIPT.md`, latest eval summary, Section 11 checklist, PROGRESS → DONE).
 
 ## Decisions
-- **LLM provider: Groq free tier** (OpenAI-compatible) → `LLM_PROVIDER=openai_compat`, `OPENAI_BASE_URL=https://api.groq.com/openai/v1`. Model to be confirmed from the student's Groq console (must support tool calling). Free-tier rate limits matter for the Phase 10 eval (C4).
-
+- **LLM provider: Groq free tier** (OpenAI-compatible): `LLM_PROVIDER=openai_compat`, `OPENAI_BASE_URL=https://api.groq.com/openai/v1`, **`LLM_MODEL=openai/gpt-oss-20b`** (chosen in Phase 4; `llama-3.3-70b-versatile` no longer exists on Groq). Fallback if needed: `openai/gpt-oss-120b`.
+- **Groq free-tier limits** (from response headers, 2026-11-28): **8000 tokens/minute**, 1000 requests/day; daily token cap not reported. One model call ≈ 1.4–2.9k input tokens (system prompt + 6 tool schemas). `run_eval.py --tpm 8000` paces queries accordingly.
+- **Prompt:** current `PROMPT_VERSION = "v3"` = Section 8 rules 1–7 verbatim + rules 8–11 (see `docs/PROMPT_ITERATIONS.md`). The original v1 text is kept as `SYSTEM_PROMPT_V1` in `agent.py`.
 - **Platforms: Linux (this laptop) AND Windows** (a teammate). Keep everything Windows-safe: `pathlib`, no bash-only scripts, give both PowerShell/cmd and bash commands.
-- `.env` pre-filled by agent with Groq settings (`llama-3.3-70b-versatile`); student pastes key into `OPENAI_API_KEY=`.
+- `.env` (git-ignored, mode 600) holds the Groq settings and the key; never print or commit it.
+- Engine choices confirmed by students at C2: empty lists = absent field (kept); dry-run policies NOT enforced by default (`simulate_dry_run=True` to include).
+- Git identity for commits is set locally in this repo (`git config user.name/user.email`), not globally.
 
-## Open questions
-- Report title page: **TBD** — students will provide roll numbers, course and instructor later (needed by Phase 11).
-- ~~`.env` key~~ → saved and format-checked (56-char `gsk_` key, quotes removed). Not yet tested against the API (that is Phase 4 / C3a).
+## Open questions / known gaps
+- **Report title page: TBD** — students will provide names, roll numbers, course and instructor (needed in Phase 11).
+- **Still open from Phase 7:** LLM explanations sometimes mention internal bookkeeping fields ("backend used is builtin", "no dry run was performed" from an empty `dry_run_policies` list). Not addressed in v2/v3 (no metric catches it). Possible fix: drop bookkeeping fields from the payload sent to the explain prompt, or a prompt line telling the model to ignore them. Mention as a limitation if not fixed.
+- **Local-only artefacts:** `eval/results/` (CSV, summaries, `runs/`, logs, traces) and `traces/` are git-ignored, so they exist only on this laptop. The committed record is `docs/PROMPT_ITERATIONS.md` + `docs/rubric_sheet_v3.csv`; the Windows teammate can regenerate results with `python eval/run_eval.py`.
+- Anthropic provider path is only tested offline (no Anthropic key).
+- ~~`.env` key~~ → resolved: saved, format-checked and working against Groq since Phase 4.
 
 ## Phase checklist
 - [x] C1 — environment & provider questions
@@ -135,7 +144,7 @@ Checks:
 - `python scripts/check_dataset.py`  — dataset sanity check
 - `python -m copilot.llm`            — LLM smoke test (3 API calls)
 - `python -m copilot.cli`            — **start the chat** (type /help inside)
-- `python eval/run_eval.py --only Q01,Q06,Q16` — eval smoke subset; `python eval/run_eval.py` — full eval (≈ 50–70 calls); `--score-rubric eval/results/rubric_sheet.csv` after scoring
+- `python eval/run_eval.py --only Q01,Q06,Q16` — eval smoke subset; `python eval/run_eval.py` — full eval (≈ 50–70 calls, ~6–10 min with pacing; ask first); `python eval/run_eval.py --score-rubric docs/rubric_sheet_v3.csv` — after rubric scoring
 - `python -m pytest -q`               — run tests (LLM tests skipped by default; `-m llm` to include)
 - `python -m pytest -q tests/test_reference_table.py -v` — show the reference-table check per cell
 - Unsupported-field table for real Istio files:
