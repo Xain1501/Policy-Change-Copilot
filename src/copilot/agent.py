@@ -16,7 +16,7 @@ from pathlib import Path
 from .llm import LLMClient, LLMError, tool_result_message
 from .tools import TOOLS
 
-PROMPT_VERSION = "v3"   # history and before/after metrics: docs/PROMPT_ITERATIONS.md
+PROMPT_VERSION = "v4"   # v4 = v3 system prompt + slimmed explain payload; see docs/PROMPT_ITERATIONS.md
 SYSTEM_PROMPT_V1 = """You are Policy Change Copilot, an assistant that helps engineers understand changes to Istio AuthorizationPolicy files.
 
 You have tools. Choose them yourself based on the question:
@@ -56,7 +56,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 class AgentResult:
     final_text: str
     tool_trace: list[dict]              # [{"step", "name", "arguments", "status", "result"}]
-    steps: int                          # number of LLM calls
+    steps: int                          # LLM calls made by the agent loop (see usage["tool_llm_calls"] for calls inside tools)
     latency_s: float
     usage: dict = field(default_factory=dict)
     history: list[dict] = field(default_factory=list)   # conversation to pass into the next run()
@@ -102,7 +102,7 @@ class Agent:
         messages = list(history or []) + [{"role": "user", "content": user_message}]
         schemas = [schema for _, schema in self.tools.values()]
         trace, steps, error = [], 0, None
-        usage = {"input_tokens": 0, "output_tokens": 0, "retries": 0, "retry_wait_s": 0}
+        usage = {"input_tokens": 0, "output_tokens": 0, "retries": 0, "retry_wait_s": 0, "tool_llm_calls": 0}
         final_text = None
 
         for step in range(1, self.max_steps + 1):
@@ -113,7 +113,7 @@ class Agent:
                 final_text = f"Sorry - the language model could not be reached ({exc}). No analysis was done."
                 break
             steps = step
-            for k in usage:
+            for k in ("input_tokens", "output_tokens", "retries", "retry_wait_s"):
                 usage[k] += (resp.get("usage") or {}).get(k) or 0
             usage["retry_wait_s"] = round(usage["retry_wait_s"], 1)
             if not resp["tool_calls"]:
@@ -123,6 +123,12 @@ class Agent:
             messages.append({"role": "assistant", "content": resp["text"], "tool_calls": resp["tool_calls"]})
             for call in resp["tool_calls"]:
                 result = self._run_tool(call["name"], call["arguments"])
+                inner = result.pop("_usage", None) if isinstance(result, dict) else None
+                if inner:                       # LLM calls made INSIDE a tool (explain_result) count too
+                    usage["tool_llm_calls"] += inner.get("llm_calls", 0)
+                    for k in ("input_tokens", "output_tokens", "retries", "retry_wait_s"):
+                        usage[k] += inner.get(k) or 0
+                    usage["retry_wait_s"] = round(usage["retry_wait_s"], 1)
                 trace.append({"step": step, "name": call["name"], "arguments": call["arguments"],
                               "status": result.get("status"), "result": result})
                 messages.append(tool_result_message(call["id"], call["name"], _tool_message_content(result)))
@@ -150,6 +156,7 @@ class Agent:
                            for t in result.tool_trace],
             "final_text": result.final_text,
             "steps": result.steps,
+            "total_llm_calls": result.steps + result.usage.get("tool_llm_calls", 0),
             "latency_s": result.latency_s,
             "usage": result.usage,
             "error": result.error,

@@ -93,27 +93,68 @@ def _default_llm():
         return None
 
 
+INTERNAL_FIELDS = ("backend", "short_circuit_identical_policies")      # always removed
+DROP_IF_EMPTY = ("dry_run_policies", "warnings")                       # removed when empty
+DROP_IF_FALSE = ("simulate_dry_run",)                                  # removed when False (the default)
+
+
+def _is_empty(value) -> bool:
+    if isinstance(value, dict):
+        return all(_is_empty(v) for v in value.values())
+    return value in (None, [], "", {})
+
+
+def slim_for_explain(obj: dict | None) -> dict | None:
+    """Copy of a tool result without internal bookkeeping fields (v4).
+
+    The explain LLM previously turned these into misleading sentences, e.g. "the backend used is
+    builtin" or "no dry run was performed" (from an empty dry_run_policies list).
+    """
+    if not isinstance(obj, dict):
+        return obj
+    out = {}
+    for key, value in obj.items():
+        if key in INTERNAL_FIELDS:
+            continue
+        if key in DROP_IF_EMPTY and _is_empty(value):
+            continue
+        if key in DROP_IF_FALSE and value is False:
+            continue
+        out[key] = value
+    return out
+
+
 def explain_result(result: dict, diff: dict | None = None, llm=None, max_attempts: int = 2) -> dict:
     """Verified plain-English explanation of a compute_bounds result.
 
-    Returns {"status", "text", "verified", "fallback_used", "attempts", "rejected_numbers"}.
+    The LLM sees, and the verifier checks against, the SAME slimmed payload (`slim_for_explain`).
+    The deterministic template fallback still uses the full result.
+    Returns {"status", "text", "verified", "fallback_used", "attempts", "rejected_numbers", "_usage"}.
+    `_usage` (LLM calls/tokens spent inside this tool) is internal: the agent adds it to its totals
+    and strips it before the result reaches the model or the trace.
     """
     from .llm import LLMError
+    usage = {"llm_calls": 0, "input_tokens": 0, "output_tokens": 0, "retries": 0, "retry_wait_s": 0.0}
     llm = llm if llm is not None else _default_llm()
-    payload = {"result": result, "diff": diff} if diff else {"result": result}
+    slim_result, slim_diff = slim_for_explain(result), slim_for_explain(diff) if diff else None
+    payload = {"result": slim_result, "diff": slim_diff} if slim_diff else {"result": slim_result}
     rejected: list[str] = []
     attempts = 0
     if llm is not None:
         user = f"{EXPLAIN_PROMPT}\n\nINPUT_JSON:\n{json.dumps(payload, indent=1)}"
         for attempts in range(1, max_attempts + 1):
             try:
-                text = llm.chat([{"role": "user", "content": user}])["text"].strip()
+                resp = llm.chat([{"role": "user", "content": user}])
             except LLMError:
                 break
-            ok, bad = verify_numbers(text, result, diff)
+            usage["llm_calls"] += 1
+            for k in ("input_tokens", "output_tokens", "retries", "retry_wait_s"):
+                usage[k] += (resp.get("usage") or {}).get(k) or 0
+            text = resp["text"].strip()
+            ok, bad = verify_numbers(text, slim_result, slim_diff)
             if ok and text:
                 return {"status": "SUCCESS", "text": text, "verified": True, "fallback_used": False,
-                        "attempts": attempts, "rejected_numbers": rejected}
+                        "attempts": attempts, "rejected_numbers": rejected, "_usage": usage}
             rejected += bad
     return {"status": "SUCCESS", "text": template_explanation(result, diff), "verified": True,
-            "fallback_used": True, "attempts": attempts, "rejected_numbers": rejected}
+            "fallback_used": True, "attempts": attempts, "rejected_numbers": rejected, "_usage": usage}

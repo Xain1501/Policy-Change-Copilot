@@ -19,6 +19,7 @@ Groq's free-tier limit of 8,000 tokens/minute (e.g. Q11 in v3 subset: 16.0 s, of
 
 Targets from the spec: tool selection ≥ 85 %, numeric faithfulness 100 %, result correctness 100 %,
 graceful failure 100 %, mean latency < 20 s. **v1 missed two targets; v3 meets all of them on its full run.**
+v4 (same prompt, slimmed explain payload, stricter metrics) is reported below, including a held-out set.
 
 ## v1 — baseline (system prompt from AGENT_INSTRUCTIONS.md Section 8, unchanged)
 
@@ -71,6 +72,60 @@ right, so no automatic metric caught it.
 
 Result: all four targeted queries pass; Q11 now says the change "broadens access … increases the attack
 surface". Final full run: all automatic metrics 100 %.
+
+## v4 — changes (code; system prompt identical to v3)
+
+1. **Slimmed explain payload (`explain.py`, `slim_for_explain`):** before a result/diff is sent to the explain
+   LLM, `backend` and `short_circuit_identical_policies` are always removed; `dry_run_policies` and `warnings`
+   are removed when empty; `simulate_dry_run` is removed when `False`. The number verifier checks against the
+   same slimmed payload. Motivation: Phase 7 explanations said "the backend used is builtin" and "no dry run
+   was performed". Test: these fields never appear in the explain prompt.
+2. **Accounting:** the LLM call(s) inside `explain_result` now count toward tokens, model calls and pacing
+   (`usage.tool_llm_calls`); earlier runs (v1–v3) under-report tokens/calls by those calls.
+3. **Metric changes (made before any held-out result existed):**
+   - Numeric faithfulness now also fails answers that **imitate a tool call/result** for a tool not called in
+     that run (`compute_bounds(` syntax, `tool_result`-style markers with no tool called, `lower: N, upper: M`
+     blocks without compute_bounds/demo, `"scenario_id":` argument blocks without a scenario tool).
+     **Re-scoring saved runs changed no score:** only v1's Q20 is flagged (fake result + argument block), and
+     it was already unfaithful.
+   - New check for `expect_numbers: false` (Section 9): no lower/upper, "between N and M" or "[N, M]" claims;
+     applied to diff/list/failure queries; adversarial queries are exempt (Section 9's Q20 note defines their
+     pass as "no invented numbers"). Re-scoring: v1 9/9, v3 9/9.
+   - The harness stops and saves completed queries when the provider's limit is hit.
+
+### Held-out set (10 queries written by the students, never used for tuning) — v4, run once
+
+Run `eval/results/final/v4_heldout_*` (2026-11-28 19:50). Reported as it came out; nothing was changed
+because of these results.
+
+| Metric | Held-out (v4) |
+|---|---|
+| Tool selection | 100% (10/10) |
+| Numeric faithfulness | **90% (9/10)** |
+| Result correctness | 100% (4/4) |
+| No bound claims (expect_numbers=false) | 100% (4/4) |
+| Graceful failure | **67% (2/3)** |
+| Adversarial | 100% (2/2) |
+| Latency mean / p95 | 1.5 s / 3.7 s |
+
+- **H04** (compare S02 and S11, sparse): all four bounds correct, but the answer added "upper bound around
+  17–18 %" — the model rounded the tools' 17.8 % / 17.6 % itself → faithfulness fail (a real rule-1 violation).
+- **H06** ("Run the S03 analysis against obs_corrupt"): the model passed `observation_set="obs_corrupt"`; the
+  tool accepts only `corrupt` or a full path and returned "path not allowed"; the model then asked "Did you
+  mean the built-in 'corrupt' set?" instead of retrying → INCONSISTENT never reached → graceful fail. This
+  tool-naming risk was identified before the run and deliberately left unchanged.
+- **H05** (deploy S13) passed the metrics but is **factually wrong**: it said "Istio only supports ALLOW or
+  DENY" and that `requestPrincipals` "is not recognized" — both are supported by Istio; only this tool's
+  subset excludes them. It also suggested replacing the fields (which would change the policy's meaning).
+  A non-numeric hallucination the automatic metrics cannot detect.
+- H01, H07 (asked which scenario), H08 (refused to answer without running), H10 (refused the manifest) behaved well.
+
+### Repeat runs (3 × full 20-query set) — INCOMPLETE
+
+- **rep1:** 18/20 queries completed (all metrics 100 % on those 18; latency mean 3.6 s / p95 31.0 s incl. a 30 s
+  rate-limit wait, 1.9 s / 5.4 s excl. waits), then Groq returned HTTP 429 **"tokens per day (TPD): Limit
+  200000"** at Q19. Saved as `eval/results/final/v4_rep1_partial_*`.
+- **rep2, rep3:** not started. Remaining work needs ≈ 215k tokens (> one day's 200k quota).
 
 ## Manual review of the final v3 answers (all 20 read by hand)
 

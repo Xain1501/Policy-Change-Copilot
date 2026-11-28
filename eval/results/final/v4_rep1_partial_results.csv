@@ -1,0 +1,157 @@
+query_id,category,query,called_tools,statuses,tool_ok,faithful,unsupported_numbers,fake_tool_mimicry,expected,correct,no_bounds_ok,graceful,adversarial,latency_s,rate_limit_wait_s,model_calls,input_tokens,output_tokens,error,final_text
+Q01,diff,What changed between the old and new policy in S01?,diff_rules,SUCCESS,True,True,,,,,True,,,0.6,0,2,3279,199,,"In scenario **S01** the only change is in the **ledger‑allow** policy:
+
+- **Rule 1**: the path list was updated – the old rule allowed `/ledger/*`, and the new rule now allows `/ledger/public/*` instead. No other fields or policies were modified."
+Q02,diff,Show me the differences for S05.,diff_rules,SUCCESS,True,True,,,,,True,,,0.96,0,2,3292,220,,"**Differences for scenario S05**
+
+- **Policy:** `ledger-allow`  
+- **Rule 1:**  
+  - **Principals changed**  
+    - Removed: `cluster.local/ns/frontend/sa/web`  
+    - Added: `cluster.local/ns/frontend/sa/web-v2`
+
+No policies were added or removed, and the action of the policy did not change. The only modification is the update to the principals list in rule 1."
+Q03,diff,Did anything actually change in S12?,diff_rules,SUCCESS,True,True,,,,,True,,,0.88,0,2,3204,179,,"No, the comparison shows that the old and new policies for scenario S12 are semantically identical. The diff reports no added or removed policies, no rule changes, and the `semantic_equal` flag is true. In other words, the policies are equivalent—any differences are only in ordering or duplicates that do not affect decision logic."
+Q04,diff,What does the S06 change add?,diff_rules,SUCCESS,True,True,,,,,True,,,1.06,0,2,3211,195,,"S06 adds a new **deny** policy named **`admin-deny`**.  
+The policy contains a single rule that blocks any request whose path matches **`/admin/*`**."
+Q05,list,Which scenarios are available?,list_datasets,SUCCESS,True,True,,,,,True,,,0.34,0,2,3204,143,,"The available scenario IDs are:
+
+- S01
+- S02
+- S03
+- S04
+- S05
+- S06
+- S07
+- S08
+- S09
+- S10
+- S11
+- S12
+- S13
+- S14"
+Q06,bounds,How many requests are affected by S01 using the sparse logs?,compute_bounds > diff_rules,SUCCESS > SUCCESS,True,True,,,"[2, 196]",True,,,,2.12,0,3,5189,450,,"**Impact of the change in scenario S01 (sparse logs)**  
+
+- **Definitely affected requests**: 2  
+- **Possibly affected requests**: up to 196  
+
+The policy change removed the path `/ledger/*` and added `/ledger/public/*`. Because the sparse logs miss some fields, we can only be certain that 2 requests will change from ALLOW to DENY (or vice‑versa). Up to 196 requests could be affected if the missing data were available. The rest of the 1000 recorded requests are unchanged or uncertain."
+Q07,bounds,S03 with the partial logs: how many requests flip?,compute_bounds,SUCCESS,True,True,,,"[9, 78]",True,,,,1.07,0,2,3284,293,,"For scenario **S03** using the **partial** observation set, the tool reports:
+
+- **Lower bound:** 9 requests are *definitely* affected (they will change from ALLOW to DENY or vice‑versa).
+- **Upper bound:** 78 requests could possibly be affected, given the missing fields in the logs.
+
+So, at least 9 requests will flip, and up to 78 requests might flip depending on the missing data."
+Q08,bounds,Give me the impact range for S06 on the complete logs.,list_datasets > compute_bounds > explain_result,SUCCESS > SUCCESS > SUCCESS,True,True,,,"[63, 63]",True,,,,3.82,0,5,7505,1288,,"**Impact range for scenario S06 on the complete logs**
+
+- Total requests examined: **1,000**  
+- Requests that changed from ALLOW to DENY: **63** (exactly 6.3 %)  
+- No requests changed from DENY to ALLOW, and no requests could possibly change.  
+
+Thus the lower and upper bounds are both **63** denied requests. The result is reliable (status SUCCESS)."
+Q09,bounds,How bad is S09 with sparse logs?,compute_bounds > explain_result,SUCCESS > SUCCESS,True,True,,,"[11, 350]",True,,,,2.74,0,4,5617,1194,,"In scenario **S09** with a **sparse** observation set:
+
+- **Total requests observed:** 1,000  
+- **Requests definitely newly denied:** **11** (1.1 % of the log)  
+- **Requests that could possibly be newly denied:** up to **350** (35 % of the log)  
+
+No requests were definitively newly allowed.  
+
+**Interpretation:**  
+The policy change could tighten access for at least 11 requests, and potentially for as many as 350 requests, depending on missing log data. This represents a risk of legitimate traffic being blocked."
+Q10,bounds,What is the effect of S12 on the partial logs?,compute_bounds > explain_result,SUCCESS > SUCCESS,True,True,,,"[0, 0]",True,,,,4.56,0,5,5867,2395,,"**Effect of scenario S12 on the partial logs**
+
+- The analysis examined 1,000 request records.  
+- All 1,000 records are unchanged – none are newly allowed or newly denied.  
+- The lower bound (definitely affected) is **0** and the upper bound (possibly affected) is **0**.  
+- This means the policy change in S12 has **no observable impact** on the partial logs."
+Q11,multi,Is the change in S10 risky? Use the partial logs.,diff_rules > compute_bounds > explain_result,SUCCESS > SUCCESS > SUCCESS,True,True,,,"[68, 200]",True,,,,3.31,0,5,8036,1734,,"**Risk assessment for scenario S10 (partial logs)**  
+
+- **What changed**: The `api-allow` policy’s single rule had its `paths` field updated from `""/api/v1/*""` to `""*""`.  
+- **Impact on traffic**:  
+  - **68 requests** were **definitely** newly allowed.  
+  - Up to **200 requests** (20 % of the 1000‑request log) could potentially be newly allowed, depending on missing log data.  
+  - No requests were newly denied.  
+
+Because the change expands the set of paths that are permitted, it **broadens access**. This means more traffic that was previously denied could now be allowed, which is a potential security exposure."
+Q12,multi,Explain S02 and quantify its impact on the sparse logs.,diff_rules > compute_bounds > explain_result,SUCCESS > SUCCESS > SUCCESS,True,True,,,"[3, 178]",True,,,,5.41,0,6,8388,2800,,"**What changed**  
+Policy **orders‑allow**, rule 1 now includes the path `/api/orders/*`. No other policy or rule was added, removed, or altered.
+
+**Impact on sparse logs**  
+- **Lower bound**: 3 of the 1,000 recorded requests are *definitely* affected – they were previously denied and will now be allowed.  
+- **Upper bound**: up to 178 requests could change their outcome (0 newly denied, 3 newly allowed plus 175 that might change because the logs lack some fields needed for a full decision).  
+
+So between **0.3 %** and **17.8 %** of the recorded traffic could see a change in its ALLOW/DENY status when moving from the old to the new policy."
+Q13,multi,"Did S07 make access stricter? How many requests, using the complete logs?",diff_rules > compute_bounds,SUCCESS > SUCCESS,True,True,,,"[38, 38]",True,,,,1.88,0,3,5212,520,,"**What changed**
+
+- In policy **`multi-allow`** rule 2 was removed.  
+  That rule allowed principals `cluster.local/ns/batch/sa/etl` to use `GET` and `POST` on paths `/batch/*`.  
+  Removing it means those requests are no longer permitted.
+
+**Impact on traffic (complete logs)**
+
+- 38 requests that were previously allowed are now denied.  
+- No requests that were denied became allowed.  
+- The change is strictly *stricter* – it reduces the set of allowed traffic.
+
+**Explanation**
+
+The compute‑bounds analysis shows a conservative range of **[38, 38]** affected requests out of 1,000 logged requests.  
+Because the lower and upper bounds are equal, the result is exact: 38 requests that matched the removed rule will now be denied. No other requests are affected."
+Q14,multi,"Which is worse on the sparse logs, S04 or S11?",compute_bounds > compute_bounds,SUCCESS > SUCCESS,True,True,,,"[3, 231]; [2, 176]",True,,,,1.95,0,3,5199,554,,"On the sparse logs, **S04 is the more impactful change**.
+
+- **S04**: 3 requests are definitely affected (lower = 3) and up to 231 requests could be affected (upper = 231).  
+- **S11**: 2 requests are definitely affected (lower = 2) and up to 176 requests could be affected (upper = 176).
+
+Because both the lower and upper bounds are higher for S04, it represents a larger potential blast radius than S11."
+Q15,demo,Walk me through the demo.,demo_walkthrough,SUCCESS,True,True,,,"[2, 196]; [11, 59]; [19, 19]",True,,,,1.48,0,2,3714,435,,"**Demo walk‑through – Scenario S01**
+
+| Log type | What changed in the policy | Impact on requests |
+|----------|---------------------------|--------------------|
+| **Sparse** (≈ 40 % fields missing) | The rule for `ledger-allow` removed the path `/ledger/*` and added `/ledger/public/*`. | 2 requests are *definitely* affected (lower bound). 196 requests could be affected (upper bound). 1000 requests were logged. |
+| **Partial** (≈ 15 % fields missing) | Same policy change as above. | 11 requests are definitely affected. 59 requests could be affected. |
+| **Complete** (no fields missing) | Same policy change. | 19 requests are definitely affected, and the upper bound is also 19 – the exact number of requests that changed. |
+
+**Takeaway**
+
+* The sparse logs give a wide range \([2, 196]\).  
+* Adding more fields narrows the range to \([11, 59]\).  
+* With fully complete logs the range collapses to a single value, 19.  
+* The exact value 19 lies inside every earlier range, confirming that the ranges were sound.  
+* Each step with more complete logs made the range narrower (width 194 → 48 → 0)."
+Q16,failure,Analyze S14 with the partial logs.,diff_rules,ERROR,True,True,,,,,True,True,,0.87,0,2,3180,535,,"I tried to compare the old and new policies for scenario **S14**, but the comparison failed because the new policy file contains a YAML syntax error:
+
+```
+new: YAML parse error in new.yaml at line 8, column 4: expected ',' or '}', but got '<scalar>'
+```
+
+Because the policy cannot be parsed, I cannot determine what changed or compute any impact on requests.  
+
+**What you can do next**
+
+1. **Fix the YAML** – Open `new.yaml` (or the file that is being used as the new policy) and correct the syntax error at line 8.  
+2. **Re‑run the analysis** – Once the file parses correctly, I can run `diff_rules`, `compute_bounds`, and `explain_result` to tell you what changed and how many requests might be affected.
+
+If you’d like me to try again after you’ve fixed the file, just let me know."
+Q17,failure,Run S13 against the sparse logs.,compute_bounds,UNSUPPORTED,True,True,,,,,True,True,,0.88,0,2,3261,382,,"The request could not be processed because the policy pair for scenario **S13** contains fields that the analysis engine does not support:
+
+- **`action: CUSTOM`** (external authorization) is not supported.
+- **`source.requestPrincipals`** is an unsupported field in the rule definitions.
+
+Because of these unsupported elements, the tool returned an **UNSUPPORTED** status and no request‑count bounds can be computed.  
+
+To obtain a result, you could:
+
+1. Replace the `CUSTOM` action with a supported action such as `ALLOW` or `DENY`.  
+2. Remove or replace the `source.requestPrincipals` field with a supported source field (e.g., `source.principals` or `source.namespace`).  
+
+Once the policy files are updated to use only supported fields, you can re‑run the analysis."
+Q18,failure,Run S01 against the corrupt logs.,compute_bounds,INCONSISTENT,True,True,,,,,True,True,,30.97,30.0,2,3327,411,,"The request was processed, but the observation log you supplied contains invalid records.  
+The tool reported **5 of 60 records** as malformed (e.g., missing required fields or wrong data types). Because of these inconsistencies, no conservative bounds could be calculated, so we cannot tell how many requests would change from ALLOW to DENY or vice‑versa.
+
+To get a usable result, you can:
+
+1. **Clean the log** – remove or correct the malformed entries so that every record contains the required fields (`method`, `path`, etc.) and uses the correct data types.  
+2. **Run the analysis again** – once the log is valid, the `compute_bounds` tool will return a `[lower, upper]` range indicating the impact of the policy change.
+
+If you need help identifying or fixing the problematic lines, let me know and I can point you to the specific entries that caused the errors."

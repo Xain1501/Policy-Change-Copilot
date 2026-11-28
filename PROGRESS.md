@@ -3,9 +3,9 @@
 > Agent memory file. In a new session: read this file and `AGENT_INSTRUCTIONS.md` first, then resume at the first unfinished item.
 
 ## Current status
-**Phase 10 iterations done (final: prompt v3, all automatic metrics 100 %) — waiting at CHECKPOINT C5:** students score `docs/rubric_sheet_v3.csv` (committed copy of the final v3 run's rubric). Also still needed for Phase 11: title-page details.
+**Phase 10 v4: PAUSED by Groq's daily token limit (200k tokens/day).** Done: v4 code + metric changes, held-out run (once), rep1 18/20. Remaining: rep1 Q19–Q20, rep2, rep3 (≈ 215k tokens → needs more than one day's quota), then items 5–6 (final evidence, `docs/rubric_sheet_v4.csv`, final commit "Phase 10: v4, held-out set, repeat runs"), then stop at **C5**.
 
-Snapshot (2026-11-28): 16 commits on `main`; `pytest -q` → 305 passed, 3 deselected (live-LLM tests); `src/copilot/` 1696 lines (1231 code lines excl. blanks/comments/docstrings — top of the spec's 800–1200 target); tests 1243 lines; `eval/run_eval.py` 320 lines. Model `openai/gpt-oss-20b` on Groq; `PROMPT_VERSION = "v3"`.
+Snapshot (2026-11-28 20:10): WIP commit on `main`; `pytest -q` → 333 passed, 3 deselected. Model `openai/gpt-oss-20b` on Groq; `PROMPT_VERSION = "v4"` (v3 system prompt + slimmed explain payload).
 
 ## Done
 - Read `AGENT_INSTRUCTIONS.md` fully (416 lines), `README.md`, `data/README.md`, `requirements.txt`, `.env.example`, `.gitignore`.
@@ -92,15 +92,25 @@ Snapshot (2026-11-28): 16 commits on `main`; `pytest -q` → 305 passed, 3 desel
   - Caveats recorded: one run per version (model choices vary), presence-based correctness, non-numeric faithfulness only checked manually, query set used for tuning (optimistic).
   - pytest: 305 passed, 3 deselected.
 
+- **Phase 10 v4 (2026-11-28, requested by students before C5)** — details and all numbers in `docs/PROMPT_ITERATIONS.md` (v4 section).
+  - Code: `slim_for_explain` (drops `backend`, `short_circuit_identical_policies`; `dry_run_policies`/`warnings` when empty; `simulate_dry_run` when False — students approved keeping that extra field); verifier uses the slimmed payload; explain_result's own LLM usage counted (`usage.tool_llm_calls`, `total_llm_calls` in traces) and stripped from model/trace.
+  - Metrics (all added before held-out results existed): fake-tool-call/result mimicry fails faithfulness; `expect_numbers=false` no-bound-claims check (adversarial exempt); harness stops+saves on provider limits; `--queries`, `--label`, `--rescore`. Re-scoring v1/v2/v3: no score changes (only v1 Q20 flagged, already unfaithful); no-bounds 9/9 for v1 and v3.
+  - `eval/heldout_queries.yaml` (H01–H10, spec approved by students; H01 lenient).
+  - **Held-out run (once):** tools 100 %, faithfulness 90 % (H04 rounded 17.8/17.6 % to "17–18 %"), correctness 100 %, no-bounds 100 %, graceful 67 % (H06: `obs_corrupt` name rejected, model asked instead of retrying), adversarial 100 %; latency 1.5 / 3.7 s. Manual: H05 wrongly claimed Istio itself doesn't support CUSTOM / requestPrincipals.
+  - **rep1:** 18/20 at 100 % then HTTP 429 TPD (limit 200000); rep2/rep3 not started.
+  - `.gitignore`: `eval/results/*` + `!eval/results/final/`. `eval/results/final/` holds v1/v3 full summaries, v4 held-out summary+csv, v4 rep1 partial summary+csv — scanned: no key / org id / endpoint.
+  - Not yet decided (ask students): whether to fix the `obs_corrupt` naming after the held-out run (any fix must not be re-scored on the held-out set).
+
 ## Next
-1. **CHECKPOINT C5** — two students independently score every answer in `docs/rubric_sheet_v3.csv` (0 = unclear/wrong, 1 = partly clear, 2 = clear and correct) in columns `rater_a` / `rater_b`; then `python eval/run_eval.py --score-rubric docs/rubric_sheet_v3.csv` → rater means, combined mean, exact-agreement count. Record the result here and in `docs/PROMPT_ITERATIONS.md` / the report (metric 6).
+0. **Resume v4 runs when the daily quota allows** (Groq TPD 200k, rolling): `python eval/run_eval.py --only Q19,Q20 --label rep1_rest`, then `--label rep2`, then `--label rep3` (each full run ≈ 105k tokens incl. explain calls — at most one full run per ~day). Then: per-metric mean + worst run across rep1–rep3, latency with/without waits; copy rep summaries/CSVs into `eval/results/final/`; regenerate `docs/rubric_sheet_v4.csv` from rep1 (Q01–Q18 from the partial run + Q19–Q20 from rep1_rest); final commit "Phase 10: v4, held-out set, repeat runs".
+1. **CHECKPOINT C5** — two students independently score every answer in `docs/rubric_sheet_v4.csv` (NOT v3) (0 = unclear/wrong, 1 = partly clear, 2 = clear and correct) in columns `rater_a` / `rater_b`; then `python eval/run_eval.py --score-rubric docs/rubric_sheet_v3.csv` → rater means, combined mean, exact-agreement count. Record the result here and in `docs/PROMPT_ITERATIONS.md` / the report (metric 6).
 2. **Phase 11** — `README.md`, `docs/ARCHITECTURE.md`, `docs/REPORT.md`, `docs/VIVA_NOTES.md` → **CHECKPOINT C6** (export as .docx/PDF?). Needs title-page details from the students.
 3. Phase 12 — `FypBackend` skeleton + `BOUNDS_BACKEND=fyp` → **CHECKPOINT C7** (where is the FYP code?).
 4. Phase 13 — final verification (`pytest -q`, `docs/DEMO_TRANSCRIPT.md`, latest eval summary, Section 11 checklist, PROGRESS → DONE).
 
 ## Decisions
 - **LLM provider: Groq free tier** (OpenAI-compatible): `LLM_PROVIDER=openai_compat`, `OPENAI_BASE_URL=https://api.groq.com/openai/v1`, **`LLM_MODEL=openai/gpt-oss-20b`** (chosen in Phase 4; `llama-3.3-70b-versatile` no longer exists on Groq). Fallback if needed: `openai/gpt-oss-120b`.
-- **Groq free-tier limits** (from response headers, 2026-11-28): **8000 tokens/minute**, 1000 requests/day; daily token cap not reported. One model call ≈ 1.4–2.9k input tokens (system prompt + 6 tool schemas). `run_eval.py --tpm 8000` paces queries accordingly.
+- **Groq free-tier limits** (from response headers, 2026-11-28): **8000 tokens/minute**, 1000 requests/day, and (from a 429 error on 2026-11-28) **200,000 tokens/day** for gpt-oss-20b, rolling window. One model call ≈ 1.4–2.9k input tokens (system prompt + 6 tool schemas). `run_eval.py --tpm 8000` paces queries accordingly.
 - **Prompt:** current `PROMPT_VERSION = "v3"` = Section 8 rules 1–7 verbatim + rules 8–11 (see `docs/PROMPT_ITERATIONS.md`). The original v1 text is kept as `SYSTEM_PROMPT_V1` in `agent.py`.
 - **Platforms: Linux (this laptop) AND Windows** (a teammate). Keep everything Windows-safe: `pathlib`, no bash-only scripts, give both PowerShell/cmd and bash commands.
 - `.env` (git-ignored, mode 600) holds the Groq settings and the key; never print or commit it.
@@ -126,7 +136,7 @@ Snapshot (2026-11-28): 16 commits on `main`; `pytest -q` → 305 passed, 3 desel
 - [x] Phase 7 — explain_result + verifier
 - [x] Phase 8 — demo_walkthrough
 - [x] Phase 9 — CLI → C3b ✔ (run by agent; 1 issue deferred to Phase 10 prompt iteration)
-- [x] Phase 10 — Evaluation → C4 ✔, C5 (awaiting rubric scores)
+- [ ] Phase 10 — Evaluation → C4 ✔; v4 repeat runs paused (daily limit); C5 pending
 - [ ] Phase 11 — Docs & report → C6
 - [ ] Phase 12 — FYP backend hook → C7
 - [ ] Phase 13 — Final verification

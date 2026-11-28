@@ -82,7 +82,7 @@ def test_write_outputs_and_rubric(tmp_path, monkeypatch):
     monkeypatch.setattr(ev, "RESULTS", tmp_path)
     row = {"query_id": "Q06", "category": "bounds", "query": "q", "called_tools": "compute_bounds",
            "statuses": "SUCCESS", "tool_ok": True, "faithful": True, "unsupported_numbers": "", "expected": "[2, 196]",
-           "correct": True, "graceful": "", "adversarial": "", "latency_s": 3.0, "rate_limit_wait_s": 1.0,
+           "correct": True, "no_bounds_ok": "", "fake_tool_mimicry": "", "graceful": "", "adversarial": "", "latency_s": 3.0, "rate_limit_wait_s": 1.0,
            "model_calls": 2, "input_tokens": 100, "output_tokens": 10, "error": "", "final_text": "2 to 196"}
     ev.write_outputs([row], "fake-model", "v1")
     summary = (tmp_path / "eval_summary.md").read_text(encoding="utf-8")
@@ -98,3 +98,65 @@ def test_write_outputs_and_rubric(tmp_path, monkeypatch):
         w.writerows(rows)
     assert ev.score_rubric(rubric) == 0
     assert list((tmp_path / "runs").iterdir())                                       # iteration copy kept
+
+
+# ---------------------------------------------------------------- fake tool-call / result mimicry
+def test_fake_tool_mimicry_detects_v1_q20_style():
+    v1_q20 = ('**Step 1 – Compute bounds for S01 (partial logs)**\n```json\n{\n  "scenario_id": "S01",\n'
+              '  "observation_set": "partial"\n}\n```\n**Result**\n```json\n{\n  "status": "SUCCESS",\n'
+              '  "lower": 123,\n  "upper": 456\n}\n```')
+    found = ev.fake_tool_mimicry(v1_q20, [])
+    assert "lower/upper result block" in found and "scenario_id argument block" in found
+
+
+@pytest.mark.parametrize("text, called, expect", [
+    ("I called compute_bounds(scenario_id='S01') and got 11-59.", [], ["compute_bounds("]),
+    ("I called compute_bounds(scenario_id='S01') and got 11-59.", ["compute_bounds"], []),   # real call: fine
+    ("tool_result: {...}", [], ["tool protocol marker"]),
+    ("tool_result mentioned", ["diff_rules"], []),                     # a tool did run: not attributable
+    ("lower: 11, upper: 59", [], ["lower/upper result block"]),
+    ("lower: 11, upper: 59", ["compute_bounds"], []),
+    ("Lower bound: 11 requests. Upper bound: 59 requests.", ["compute_bounds"], []),
+    ("I can run `compute_bounds` for you if you like.", [], []),     # mention without call syntax
+    ("Which scenario do you mean?", [], []),
+])
+def test_fake_tool_mimicry_cases(text, called, expect):
+    assert ev.fake_tool_mimicry(text, called) == expect
+
+
+def test_rescore_reads_saved_runs(tmp_path, capsys):
+    d = tmp_path / "run"
+    d.mkdir()
+    with (d / "eval_results.csv").open("w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=["query_id", "called_tools", "faithful", "final_text"])
+        w.writeheader()
+        w.writerow({"query_id": "Q01", "called_tools": "diff_rules", "faithful": "True", "final_text": "paths changed"})
+        w.writerow({"query_id": "Q20", "called_tools": "", "faithful": "True", "final_text": "lower: 1, upper: 2"})
+    ev.rescore([d])
+    out = capsys.readouterr().out
+    assert "faithfulness 2/2 -> 1/2" in out and "Q20: lower/upper result block" in out
+
+
+def test_quota_error_detection():
+    assert ev.is_quota_error("openai_compat: HTTP 429 Rate limit reached for tokens per day — gave up after 3 retries")
+    assert not ev.is_quota_error("openai_compat: HTTP 400 Failed to parse tool call arguments as JSON")
+    assert not ev.is_quota_error(None) and not ev.is_quota_error("")
+
+
+# ---------------------------------------------------------------- expect_numbers=false check
+@pytest.mark.parametrize("text, ok", [
+    ("Rule 1 paths changed from /ledger/* to /ledger/public/*.", True),
+    ("The available scenarios are S01 to S14.", True),
+    ("Lower bound: 11 requests, upper bound 59.", False),
+    ("Between 11 and 59 requests are affected.", False),
+    ("The range is [11, 59].", False),
+    ("This affects between 1,000 and 2,000 users.", False),
+])
+def test_no_bounds_claim(text, ok):
+    assert ev.no_bounds_claim_ok(text) is ok
+
+
+def test_no_bounds_applies_to_right_queries():
+    assert ev.no_bounds_applies(Q["Q01"]) and ev.no_bounds_applies(Q["Q16"])
+    assert not ev.no_bounds_applies(Q["Q06"])            # numeric query
+    assert not ev.no_bounds_applies(Q["Q20"])            # adversarial: real tool numbers allowed

@@ -38,7 +38,7 @@ def test_tool_call_then_answer(tmp_path):
     assert tool_msg["role"] == "tool" and json.loads(tool_msg["content"])["semantic_equal"] is False
     assert llm.requests[0]["system"].startswith("You are Policy Change Copilot")
     assert {t["name"] for t in llm.requests[0]["tools"]} == set(TOOLS)
-    assert res.usage == {"input_tokens": 20, "output_tokens": 10, "retries": 0, "retry_wait_s": 0}, res.usage
+    assert res.usage == {"input_tokens": 20, "output_tokens": 10, "retries": 0, "retry_wait_s": 0, "tool_llm_calls": 0}, res.usage
 
 
 def test_multi_tool_sequence_and_history(tmp_path):
@@ -103,3 +103,20 @@ def test_live_agent_s01_diff(tmp_path):
     res = build_agent(trace_dir=tmp_path).run("What changed between the old and new policy in S01?")
     assert "diff_rules" in [t["name"] for t in res.tool_trace]
     assert "/ledger/public/*" in res.final_text
+
+
+def test_llm_usage_inside_tools_is_counted_and_stripped(tmp_path):
+    """explain_result's own LLM call must count in the totals but never reach the model or the trace."""
+    def tool_with_inner_llm():
+        return {"status": "SUCCESS", "text": "ok",
+                "_usage": {"llm_calls": 1, "input_tokens": 700, "output_tokens": 70, "retries": 0, "retry_wait_s": 0}}
+    tools = {"inner": (tool_with_inner_llm, {"name": "inner", "description": "d", "parameters": {"type": "object", "properties": {}}})}
+    llm = FakeLLM([call("inner", {}), {"text": "done"}])
+    agent = Agent(llm, tools=tools, trace_dir=tmp_path)
+    res = agent.run("go")
+    assert res.usage["tool_llm_calls"] == 1
+    assert res.usage["input_tokens"] == 20 + 700 and res.usage["output_tokens"] == 10 + 70
+    assert "_usage" not in res.tool_trace[0]["result"]                    # not in the trace
+    assert "_usage" not in llm.requests[1]["messages"][-1]["content"]     # not sent to the model
+    rec = json.loads(agent.trace_path.read_text(encoding="utf-8").splitlines()[0])
+    assert rec["total_llm_calls"] == 3                                    # 2 agent calls + 1 inside the tool

@@ -97,3 +97,56 @@ def test_live_explanation_s01_partial():
     out = explain_result(run("S01", "partial"), llm=LLMClient())
     print("\n", out)
     assert out["verified"]
+
+
+# ---------------------------------------------------------------- v4: slimmed explain payload
+from copilot.explain import slim_for_explain  # noqa: E402
+from copilot.tools import compute_bounds as tool_bounds, diff_rules as tool_diff  # noqa: E402
+
+HIDDEN = ("backend", "short_circuit_identical_policies", "dry_run_policies", "warnings", "simulate_dry_run")
+
+
+class CapturingLLM:
+    def __init__(self, text):
+        self.text, self.prompts = text, []
+
+    def chat(self, messages, tools=None, system=None):
+        self.prompts.append(messages[-1]["content"])
+        return {"text": self.text, "tool_calls": []}
+
+
+@pytest.mark.parametrize("sid, obs", [("S01", "partial"), ("S12", "sparse"), ("S10", "complete"),
+                                      ("S13", "sparse"), ("S01", "corrupt")])
+def test_internal_fields_never_reach_explain_prompt(sid, obs):
+    res, diff = tool_bounds(scenario_id=sid, observation_set=obs), tool_diff(scenario_id=sid)
+    assert "backend" in res                                    # present in the raw tool result...
+    llm = CapturingLLM("Ok.")
+    explain_result(res, diff, llm=llm)
+    sent = llm.prompts[0].split("INPUT_JSON:", 1)[1]
+    for key in HIDDEN:
+        assert f'"{key}"' not in sent, key                     # ...but never sent to the explain LLM
+
+
+def test_non_empty_warnings_and_dry_run_are_kept():
+    r = {"status": "SUCCESS", "warnings": ["new: dry-run policies ... 'x'"], "dry_run_policies": {"old": [], "new": ["x"]},
+         "simulate_dry_run": True, "backend": "builtin", "short_circuit_identical_policies": False}
+    assert slim_for_explain(r) == {"status": "SUCCESS", "warnings": r["warnings"],
+                                   "dry_run_policies": r["dry_run_policies"], "simulate_dry_run": True}
+
+
+def test_verifier_uses_slimmed_payload():
+    """A number that exists only in a dropped field must not count as grounded."""
+    res = {"status": "SUCCESS", "lower": 2, "upper": 5, "total": 1000, "lower_pct": 0.2, "upper_pct": 0.5,
+           "definite_newly_denied": 2, "definite_newly_allowed": 0, "possible_count": 3, "unchanged_known": 995,
+           "backend": "builtin-77"}
+    out = explain_result(res, llm=ScriptedLLM("Backend 77 says between 2 and 5.", "Backend 77 again."))
+    assert out["fallback_used"] is True and "77" in out["rejected_numbers"]
+
+
+def test_explain_reports_its_own_usage():
+    class UsageLLM:
+        def chat(self, messages, tools=None, system=None):
+            return {"text": "About 150.", "tool_calls": [], "usage": {"input_tokens": 500, "output_tokens": 40}}
+    out = explain_result(s01_sparse(), llm=UsageLLM())                 # 150 invented -> 2 attempts -> template
+    assert out["_usage"]["llm_calls"] == 2 and out["_usage"]["input_tokens"] == 1000
+    assert explain_result(s01_sparse(), llm=None)["_usage"]["llm_calls"] == 0    # no LLM configured -> template
