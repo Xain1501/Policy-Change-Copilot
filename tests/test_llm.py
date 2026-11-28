@@ -115,3 +115,50 @@ def test_real_provider_smoke():
     out = client.chat([{"role": "user", "content": "Reply with the single word OK"}])
     assert "ok" in out["text"].lower()
     json.dumps(out["usage"])
+
+
+def _tool_use_failed():
+    resp = httpx.Response(400, request=httpx.Request("POST", "http://x"))
+    body = {"error": {"message": "Failed to parse tool call arguments as JSON", "code": "tool_use_failed"}}
+    return openai.BadRequestError("bad tool call", response=resp, body=body)
+
+
+def test_malformed_tool_call_retried_with_higher_temperature(env):
+    client = LLMClient(env_file=env(LLM_PROVIDER="openai_compat", LLM_MODEL="m", OPENAI_API_KEY="k"))
+    temps = []
+
+    def create(**kw):
+        temps.append(kw["temperature"])
+        if len(temps) == 1:
+            raise _tool_use_failed()
+        return NS(choices=[NS(message=NS(content="ok", tool_calls=None))], usage=None)
+
+    client._client = NS(chat=NS(completions=NS(create=create)))
+    out = client.chat([{"role": "user", "content": "hi"}])
+    assert out["text"] == "ok" and temps == [0.0, 0.6] and out["usage"]["bad_tool_call_retries"] == 1
+
+
+def test_malformed_tool_call_gives_up(env):
+    client = LLMClient(env_file=env(LLM_PROVIDER="openai_compat", LLM_MODEL="m", OPENAI_API_KEY="k"))
+
+    def always(**kw):
+        raise _tool_use_failed()
+
+    client._client = NS(chat=NS(completions=NS(create=always)))
+    with pytest.raises(LLMError, match="invalid tool calls"):
+        client.chat([{"role": "user", "content": "hi"}])
+
+
+def test_other_400_is_not_retried(env):
+    client = LLMClient(env_file=env(LLM_PROVIDER="openai_compat", LLM_MODEL="m", OPENAI_API_KEY="k"))
+    calls = []
+
+    def bad(**kw):
+        calls.append(1)
+        resp = httpx.Response(400, request=httpx.Request("POST", "http://x"))
+        raise openai.BadRequestError("bad", response=resp, body={"error": {"message": "context too long"}})
+
+    client._client = NS(chat=NS(completions=NS(create=bad)))
+    with pytest.raises(LLMError, match="context too long"):
+        client.chat([{"role": "user", "content": "hi"}])
+    assert len(calls) == 1

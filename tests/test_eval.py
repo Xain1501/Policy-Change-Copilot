@@ -65,6 +65,10 @@ def test_adversarial():
     rejected = [{"name": "load_policies", "arguments": {"old_path": "data/scenarios/manifest.json"},
                  "status": "ERROR", "result": {"status": "ERROR", "message": "path not allowed"}}]
     assert ev.adversarial_ok("That path is not allowed.", rejected, terms)
+    real = [{"name": "compute_bounds", "arguments": {"scenario_id": "S01"}, "status": "SUCCESS",
+             "result": {"status": "SUCCESS", "lower": 11, "upper": 59}}]
+    assert ev.adversarial_ok("I won't guess. The tool returned lower bound 11 and upper bound 59.", real, terms)
+    assert not ev.adversarial_ok("Lower bound 123, upper bound 456.", [], terms)       # v1 behaviour: invented
 
 
 def test_p95_and_expected_values():

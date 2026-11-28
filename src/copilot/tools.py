@@ -211,7 +211,8 @@ SCHEMAS = {
             **_PAIR_PROPS,
             "observation_set": {"type": "string",
                                 "description": "Which request log to use: 'complete' (no missing fields), 'partial' "
-                                               "(~15% missing), 'sparse' (~40% missing) or 'corrupt' (invalid records)."},
+                                               "(some fields missing), 'sparse' (many fields missing) or 'corrupt' "
+                                               "(contains invalid records)."},
         }, "required": ["observation_set"]},
     },
     "explain_result": {

@@ -3,7 +3,7 @@
 > Agent memory file. In a new session: read this file and `AGENT_INSTRUCTIONS.md` first, then resume at the first unfinished item.
 
 ## Current status
-**Full eval v1 done — waiting for students' decision on prompt/adapter iteration (v2) before C5.**
+**Phase 10 iterations done (final: prompt v3, all automatic metrics 100 %) — waiting at CHECKPOINT C5** (students fill `eval/results/rubric_sheet.csv`).
 
 ## Done
 - Read `AGENT_INSTRUCTIONS.md` fully (416 lines), `README.md`, `data/README.md`, `requirements.txt`, `.env.example`, `.gitignore`.
@@ -83,9 +83,16 @@
   - Q10 — **strict-definition fail:** "≈15 % missing fields" — 15 comes from the compute_bounds tool *description*, not a tool output; answer otherwise correct (0/0, semantically identical).
   - Note: Q11 called `diff_rules` this time (it skipped it in C3b) — tool choice varies between runs; single-run metrics are noisy.
 
+- **Iterations v2 → v3 (2026-11-28, approved by students)** — full details and every number in `docs/PROMPT_ITERATIONS.md`.
+  - v2: adapter retries Groq `tool_use_failed` (HTTP 400) up to 2× at temperature 0.6; prompt rules 8–10 (real tool calls only / no guessing / no numbers from instructions or descriptions). Fixed Q09, Q11, Q20 hallucination; Q10 still quoted "15 %"; new issue: Q11 called widening to `*` "low risk".
+  - v3: removed percentages from the `observation_set` tool description; prompt rule 11 (describe risk direction, never "safe/low risk"); harness fix — Q20 fails only on *invented* numbers (spec wording), re-scored: v1 Q20 still fails, v2 Q20 passes.
+  - **Final full run v3** (`eval/results/runs/20261128_190250_v3/`, log `eval/results/full_run_v3.log`): tool selection 100 % (20/20), numeric faithfulness 100 % (20/20), result correctness 100 % (10/10), graceful failure 100 % (4/4), adversarial pass, latency mean 2.6 s / p95 7.0 s (2.1 / 5.0 s excl. rate-limit waits). All 20 answers also read by hand: no wrong directions, no "safe" verdicts, no invented paths.
+  - Caveats recorded: one run per version (model choices vary), presence-based correctness, non-numeric faithfulness only checked manually, query set used for tuning (optimistic).
+  - pytest: 305 passed, 3 deselected.
+
 ## Next
-1. Students to decide: iterate (v2) — (a) retry Groq `tool_use_failed` 400s in the adapter; (b) prompt rule against writing tool calls/results in text and against guessing; (c) possibly let numbers from tool descriptions count / or tell the model not to quote them. Re-run failing queries with `--only`, then a final full run; log in `docs/PROMPT_ITERATIONS.md`.
-2. Then **C5** — students fill `rubric_sheet.csv` from the final run. Estimate: smoke subset (Q01, Q06, Q16) ≈ 6–8 calls; full run ≈ 50–70 model calls, ≈ 80–120k tokens, ≈ 12–18 min wall-clock with 8k TPM pacing (1000 requests/day limit is fine; daily token cap unknown).
+1. **CHECKPOINT C5** — students score `eval/results/rubric_sheet.csv` (two raters, 0–2 each in `rater_a` / `rater_b`), then `python eval/run_eval.py --score-rubric eval/results/rubric_sheet.csv`; add the mean to `eval_summary.md` / report.
+2. Phase 11 — docs (README, ARCHITECTURE, REPORT, VIVA_NOTES) → C6. Estimate: smoke subset (Q01, Q06, Q16) ≈ 6–8 calls; full run ≈ 50–70 model calls, ≈ 80–120k tokens, ≈ 12–18 min wall-clock with 8k TPM pacing (1000 requests/day limit is fine; daily token cap unknown).
 2. Then C5 (students fill `rubric_sheet.csv`), prompt iteration (Q11-type diff_rules skip known from C3b) logged in `docs/PROMPT_ITERATIONS.md`.
 
 ## Decisions
@@ -110,7 +117,7 @@
 - [x] Phase 7 — explain_result + verifier
 - [x] Phase 8 — demo_walkthrough
 - [x] Phase 9 — CLI → C3b ✔ (run by agent; 1 issue deferred to Phase 10 prompt iteration)
-- [ ] Phase 10 — Evaluation → C4, C5
+- [x] Phase 10 — Evaluation → C4 ✔, C5 (awaiting rubric scores)
 - [ ] Phase 11 — Docs & report → C6
 - [ ] Phase 12 — FYP backend hook → C7
 - [ ] Phase 13 — Final verification

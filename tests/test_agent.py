@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from copilot.agent import MAX_TOOL_RESULT_CHARS, Agent, _tool_message_content
+from copilot.agent import MAX_TOOL_RESULT_CHARS, PROMPT_VERSION, Agent, _tool_message_content
 from copilot.llm import LLMError
 from copilot.tools import TOOLS
 
@@ -38,7 +38,7 @@ def test_tool_call_then_answer(tmp_path):
     assert tool_msg["role"] == "tool" and json.loads(tool_msg["content"])["semantic_equal"] is False
     assert llm.requests[0]["system"].startswith("You are Policy Change Copilot")
     assert {t["name"] for t in llm.requests[0]["tools"]} == set(TOOLS)
-    assert res.usage == {"input_tokens": 20, "output_tokens": 10, "retries": 0, "retry_wait_s": 0}
+    assert res.usage == {"input_tokens": 20, "output_tokens": 10, "retries": 0, "retry_wait_s": 0}, res.usage
 
 
 def test_multi_tool_sequence_and_history(tmp_path):
@@ -91,7 +91,7 @@ def test_trace_file_written(tmp_path):
     agent.run("Which scenarios?")
     lines = agent.trace_path.read_text(encoding="utf-8").splitlines()
     rec = json.loads(lines[0])
-    assert rec["prompt_version"] == "v1" and rec["user_message"] == "Which scenarios?"
+    assert rec["prompt_version"] == PROMPT_VERSION and rec["user_message"] == "Which scenarios?"
     assert rec["tool_calls"] == [{"step": 1, "name": "list_datasets", "arguments": {}, "status": "SUCCESS"}]
     assert rec["final_text"] == "S01..S14" and "latency_s" in rec
 

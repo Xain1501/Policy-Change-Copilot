@@ -27,11 +27,16 @@ from dotenv import load_dotenv
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 MAX_RETRIES = 3            # retries after the first attempt, for 429 / 5xx / network errors
+MAX_BAD_TOOL_CALL_RETRIES = 2   # retries when the provider rejects a malformed tool call (HTTP 400)
 DEFAULT_TIMEOUT_S = 60.0
 
 
 class LLMError(RuntimeError):
     """A readable, key-free error for configuration, credential or provider problems."""
+
+
+class _MalformedToolCall(Exception):
+    """Internal: the provider rejected the model's tool call as invalid JSON (retryable)."""
 
 
 def tool_result_message(call_id: str, name: str, content: str) -> dict:
@@ -78,8 +83,20 @@ class LLMClient:
         """
         call = self._chat_anthropic if self.provider == "anthropic" else self._chat_openai
         waits: list[float] = []
-        out = self._with_retry(lambda: call(messages, tools or [], system), waits)
-        out["usage"] = {**(out.get("usage") or {}), "retries": len(waits), "retry_wait_s": round(sum(waits), 1)}
+        bad_tool_calls = 0
+        while True:
+            # Retry with a little randomness if the provider rejected a malformed tool call
+            # (temperature 0 would very likely repeat exactly the same broken output).
+            temperature = 0.0 if bad_tool_calls == 0 else 0.6
+            try:
+                out = self._with_retry(lambda: call(messages, tools or [], system, temperature), waits)
+                break
+            except _MalformedToolCall as exc:
+                bad_tool_calls += 1
+                if bad_tool_calls > MAX_BAD_TOOL_CALL_RETRIES:
+                    raise LLMError(f"{self.provider}: {exc} — the model kept producing invalid tool calls") from None
+        out["usage"] = {**(out.get("usage") or {}), "retries": len(waits) + bad_tool_calls,
+                        "retry_wait_s": round(sum(waits), 1), "bad_tool_call_retries": bad_tool_calls}
         return out
 
     # ------------------------------------------------------------------ retry
@@ -97,6 +114,8 @@ class LLMClient:
                 time.sleep(waits[-1])
             except sdk.APIStatusError as exc:
                 status = getattr(exc, "status_code", None)
+                if status == 400 and self._is_malformed_tool_call(exc):
+                    raise _MalformedToolCall(self._describe(exc)) from None
                 if status is not None and status >= 500 and attempt < MAX_RETRIES:
                     waits.append(self._backoff(attempt, exc))
                     time.sleep(waits[-1])
@@ -114,6 +133,15 @@ class LLMClient:
         return min(max(2 ** attempt + random.random(), retry_after), 30.0)
 
     @staticmethod
+    def _is_malformed_tool_call(exc: Exception) -> bool:
+        """Provider rejected the model's own tool call (Groq: code 'tool_use_failed')."""
+        body = getattr(exc, "body", None)
+        err = body.get("error", body) if isinstance(body, dict) else {}
+        code = (err.get("code") if isinstance(err, dict) else None) or getattr(exc, "code", None)
+        text = f"{code} {err.get('message', '') if isinstance(err, dict) else ''} {exc}".lower()
+        return code == "tool_use_failed" or "tool call" in text
+
+    @staticmethod
     def _describe(exc: Exception) -> str:
         status = getattr(exc, "status_code", None)
         body = getattr(exc, "body", None)
@@ -125,7 +153,7 @@ class LLMClient:
         return f"{label} {detail}".strip()[:300]
 
     # ------------------------------------------------------------------ Anthropic
-    def _chat_anthropic(self, messages, tools, system):
+    def _chat_anthropic(self, messages, tools, system, temperature=0.0):
         out = []
         for m in messages:
             if m["role"] == "user":
@@ -155,7 +183,7 @@ class LLMClient:
         return {"text": text, "tool_calls": calls, "usage": usage, "raw": resp}
 
     # ------------------------------------------------------------------ OpenAI-compatible
-    def _chat_openai(self, messages, tools, system):
+    def _chat_openai(self, messages, tools, system, temperature=0.0):
         out = [{"role": "system", "content": system}] if system else []
         for m in messages:
             if m["role"] == "user":
@@ -169,7 +197,7 @@ class LLMClient:
                 out.append(msg)
             elif m["role"] == "tool":
                 out.append({"role": "tool", "tool_call_id": m["tool_call_id"], "content": m["content"]})
-        kwargs = {"model": self.model, "messages": out, "max_tokens": self.max_tokens, "temperature": 0}
+        kwargs = {"model": self.model, "messages": out, "max_tokens": self.max_tokens, "temperature": temperature}
         if tools:
             kwargs["tools"] = [{"type": "function", "function": {
                 "name": t["name"], "description": t["description"], "parameters": t["parameters"]}} for t in tools]
