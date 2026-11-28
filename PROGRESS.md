@@ -3,7 +3,7 @@
 > Agent memory file. In a new session: read this file and `AGENT_INSTRUCTIONS.md` first, then resume at the first unfinished item.
 
 ## Current status
-**Phase 8 DONE.** Next: Phase 9 — CLI (`cli.py`) → CHECKPOINT C3b.
+**Phase 9 DONE — waiting at CHECKPOINT C3b** (students run the 3 questions in the CLI and report). Next after that: Phase 10 — Evaluation harness.
 
 ## Done
 - Read `AGENT_INSTRUCTIONS.md` fully (416 lines), `README.md`, `data/README.md`, `requirements.txt`, `.env.example`, `.gitignore`.
@@ -59,8 +59,12 @@
 
 - **Phase 8 (2026-11-28):** `src/copilot/demo.py` — `demo_walkthrough()` (no LLM): step 1 `diff_rules(S01)`, steps 2–4 `compute_bounds(S01)` on sparse → partial → complete; slim results (fits one tool message, 1834 chars); `widths` and `takeaway_facts`. Output: (2, 196) width 194 → (11, 59) width 48 → (19, 19) width 0; exact 19 inside every range. Tests `tests/test_demo.py` (non-increasing widths, final 0, soundness, deterministic, JSON size). **pytest: 288 passed, 3 deselected.**
 
+- **Phase 9 (2026-11-28):** `src/copilot/cli.py` — `python -m copilot.cli`; `ChatSession` (testable) with `/trace on|off` (dimmed `-> tool(args) [STATUS]` lines before the answer), `/scenarios` (IDs + titles read from manifest in the CLI layer only), `/reset`, `/help`, `/quit`; Markdown answers; latency + model/tool call counts per answer; Ctrl+C during a question cancels it, at the prompt exits; friendly messages for missing `.env` / bad config. Tests `tests/test_cli.py` (fake agent). **pytest: 293 passed, 3 deselected.**
+  - Real CLI smoke (piped input): `/trace on` → "What changed in S01?" → `diff_rules(scenario_id='S01') [SUCCESS]`, correct answer, 0.9 s; `/scenarios` table OK.
+
 ## Next
-1. Phase 9 — `cli.py`: `python -m copilot.cli` chat loop with `rich`; `/trace on|off`, `/scenarios` (IDs + titles from manifest, CLI layer only), `/reset`, `/help`, `/quit`; latency per answer; Ctrl+C; friendly missing-.env message. Then **CHECKPOINT C3b**.
+1. **CHECKPOINT C3b** — students run in the CLI and report what they see: (1) "What changed in S01?" (2) "How many requests does S10 affect with the sparse logs, and is it risky?" (3) "Walk me through the demo." Fix reported issues before continuing.
+2. Phase 10 — evaluation harness (`eval/`), then C4 (ask before the full run).
 
 ## Decisions
 - **LLM provider: Groq free tier** (OpenAI-compatible) → `LLM_PROVIDER=openai_compat`, `OPENAI_BASE_URL=https://api.groq.com/openai/v1`. Model to be confirmed from the student's Groq console (must support tool calling). Free-tier rate limits matter for the Phase 10 eval (C4).
@@ -83,7 +87,7 @@
 - [x] Phase 6 — Agent loop
 - [x] Phase 7 — explain_result + verifier
 - [x] Phase 8 — demo_walkthrough
-- [ ] Phase 9 — CLI → C3b
+- [x] Phase 9 — CLI → C3b (awaiting student report)
 - [ ] Phase 10 — Evaluation → C4, C5
 - [ ] Phase 11 — Docs & report → C6
 - [ ] Phase 12 — FYP backend hook → C7
@@ -101,6 +105,7 @@ First-time setup on a new machine (e.g. the Windows teammate):
 Checks:
 - `python scripts/check_dataset.py`  — dataset sanity check
 - `python -m copilot.llm`            — LLM smoke test (3 API calls)
+- `python -m copilot.cli`            — **start the chat** (type /help inside)
 - `python -m pytest -q`               — run tests (LLM tests skipped by default; `-m llm` to include)
 - `python -m pytest -q tests/test_reference_table.py -v` — show the reference-table check per cell
 - Unsupported-field table for real Istio files:
