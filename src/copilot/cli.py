@@ -102,7 +102,9 @@ class ChatSession:
                 self.console.print(f"[dim]  -> {t['name']}({_fmt_args(t['arguments'])})  [{t['status']}][/dim]")
         self.console.print(Markdown(res.final_text))
         tools = len(res.tool_trace)
-        self.console.print(f"[dim]({res.latency_s:.1f}s, {res.steps} model call(s), {tools} tool call(s))[/dim]")
+        wait = (res.usage or {}).get("retry_wait_s") or 0
+        waited = f", {wait:.0f}s of that waiting for the provider's rate limit" if wait >= 1 else ""
+        self.console.print(f"[dim]({res.latency_s:.1f}s, {res.steps} model call(s), {tools} tool call(s){waited})[/dim]")
 
 
 def main() -> int:

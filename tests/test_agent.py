@@ -38,7 +38,7 @@ def test_tool_call_then_answer(tmp_path):
     assert tool_msg["role"] == "tool" and json.loads(tool_msg["content"])["semantic_equal"] is False
     assert llm.requests[0]["system"].startswith("You are Policy Change Copilot")
     assert {t["name"] for t in llm.requests[0]["tools"]} == set(TOOLS)
-    assert res.usage == {"input_tokens": 20, "output_tokens": 10}
+    assert res.usage == {"input_tokens": 20, "output_tokens": 10, "retries": 0, "retry_wait_s": 0}
 
 
 def test_multi_tool_sequence_and_history(tmp_path):

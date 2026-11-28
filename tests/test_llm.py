@@ -97,7 +97,8 @@ def test_retry_then_success_and_give_up(env, monkeypatch):
         return NS(choices=[NS(message=NS(content="ok", tool_calls=None))], usage=None)
 
     client._client = NS(chat=NS(completions=NS(create=flaky)))
-    assert client.chat([{"role": "user", "content": "hi"}])["text"] == "ok" and calls["n"] == 3
+    out = client.chat([{"role": "user", "content": "hi"}])
+    assert out["text"] == "ok" and calls["n"] == 3 and out["usage"]["retries"] == 2
 
     def always(**kw):
         raise _rate_limit()

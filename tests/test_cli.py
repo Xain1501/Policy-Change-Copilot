@@ -59,3 +59,15 @@ def test_help_unknown_and_quit():
     s.handle("/bogus")
     assert "/trace on|off" in out.getvalue() and "Unknown command" in out.getvalue()
     assert s.handle("") is True and s.handle("/quit") is False
+
+
+def test_rate_limit_wait_is_reported():
+    s, out = session()
+    slow = s.agent.run
+    def run_with_wait(message, history=None):
+        res = slow(message, history)
+        res.usage = {"retry_wait_s": 31.4}
+        return res
+    s.agent.run = run_with_wait
+    s.handle("anything")
+    assert "31s of that waiting for the provider's rate limit" in out.getvalue()

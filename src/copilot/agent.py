@@ -89,7 +89,8 @@ class Agent:
         t0 = time.perf_counter()
         messages = list(history or []) + [{"role": "user", "content": user_message}]
         schemas = [schema for _, schema in self.tools.values()]
-        trace, usage, steps, error = [], {"input_tokens": 0, "output_tokens": 0}, 0, None
+        trace, steps, error = [], 0, None
+        usage = {"input_tokens": 0, "output_tokens": 0, "retries": 0, "retry_wait_s": 0}
         final_text = None
 
         for step in range(1, self.max_steps + 1):
@@ -102,6 +103,7 @@ class Agent:
             steps = step
             for k in usage:
                 usage[k] += (resp.get("usage") or {}).get(k) or 0
+            usage["retry_wait_s"] = round(usage["retry_wait_s"], 1)
             if not resp["tool_calls"]:
                 final_text = resp["text"].strip() or "(the model returned an empty answer)"
                 messages.append({"role": "assistant", "content": final_text})

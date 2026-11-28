@@ -3,7 +3,7 @@
 > Agent memory file. In a new session: read this file and `AGENT_INSTRUCTIONS.md` first, then resume at the first unfinished item.
 
 ## Current status
-**Phase 9 DONE — waiting at CHECKPOINT C3b** (students run the 3 questions in the CLI and report). Next after that: Phase 10 — Evaluation harness.
+**C3b run (by the agent, at the students' request) — waiting for go-ahead on Phase 10.**
 
 ## Done
 - Read `AGENT_INSTRUCTIONS.md` fully (416 lines), `README.md`, `data/README.md`, `requirements.txt`, `.env.example`, `.gitignore`.
@@ -62,9 +62,16 @@
 - **Phase 9 (2026-11-28):** `src/copilot/cli.py` — `python -m copilot.cli`; `ChatSession` (testable) with `/trace on|off` (dimmed `-> tool(args) [STATUS]` lines before the answer), `/scenarios` (IDs + titles read from manifest in the CLI layer only), `/reset`, `/help`, `/quit`; Markdown answers; latency + model/tool call counts per answer; Ctrl+C during a question cancels it, at the prompt exits; friendly messages for missing `.env` / bad config. Tests `tests/test_cli.py` (fake agent). **pytest: 293 passed, 3 deselected.**
   - Real CLI smoke (piped input): `/trace on` → "What changed in S01?" → `diff_rules(scenario_id='S01') [SUCCESS]`, correct answer, 0.9 s; `/scenarios` table OK.
 
+- **CHECKPOINT C3b (2026-11-28)** — students asked the agent to run the 3 questions itself (one CLI session, `/trace on`, prompt v1, gpt-oss-20b):
+  1. "What changed in S01?" → `diff_rules(S01)` only; correct; 1.0 s, 2 model calls, 2877 in / 166 out tokens.
+  2. "How many requests does S10 affect with the sparse logs, and is it risky?" → `compute_bounds(S10, sparse)` → `explain_result` (passed `diff_json={}`); numbers correct (21–361 of 1000, 2.1 %–36.1 %, none newly denied); 10.9 s, 3 calls, 5526 in tokens. **Issue: skipped `diff_rules`**, although prompt rule 2 says impact/risk → diff_rules first, so the answer does not say *what* changed (`/api/v1/*` → `*`). Would fail eval Q11-style tool-selection. Decision: keep v1 as the measured baseline and fix via prompt iteration in Phase 10 (logged in `docs/PROMPT_ITERATIONS.md` with before/after).
+  3. "Walk me through the demo." → `demo_walkthrough()`; correct (2–196 → 11–59 → 19–19, widths 194/48/0, soundness noted); **40.4 s** for only 2 calls / 458 out tokens.
+  - **Root cause of the 40 s:** Groq free tier rate limits (read from response headers): **8000 tokens/minute**, 1000 requests/day. Each model call sends system prompt + 6 tool schemas ≈ 2.9k input tokens, so one risk question ≈ 5.5k tokens; back-to-back questions hit the per-minute limit and the adapter silently waited (Retry-After).
+  - **Fix:** `LLMClient.chat` now reports `usage.retries` and `usage.retry_wait_s`; `Agent` sums them into `AgentResult.usage` and traces; the CLI prints "Ns of that waiting for the provider's rate limit". Tests updated/added. **pytest: 294 passed, 3 deselected.**
+  - **Implication for Phase 10:** full eval ≈ 20 queries × ~3–6k tokens ≈ 60–120k tokens → at 8k TPM at least ~8–15 min wall-clock; latency metric must separate model time from rate-limit waiting (report both). Daily token cap not shown in headers — unknown; check at C4.
+
 ## Next
-1. **CHECKPOINT C3b** — students run in the CLI and report what they see: (1) "What changed in S01?" (2) "How many requests does S10 affect with the sparse logs, and is it risky?" (3) "Walk me through the demo." Fix reported issues before continuing.
-2. Phase 10 — evaluation harness (`eval/`), then C4 (ask before the full run).
+1. Phase 10 — evaluation harness (`eval/test_queries.yaml`, `eval/run_eval.py` with `--limit`/`--only`, pacing between queries for the 8k TPM limit, latency with and without rate-limit wait), then **C4** (ask before the full run; 3-query smoke first).
 
 ## Decisions
 - **LLM provider: Groq free tier** (OpenAI-compatible) → `LLM_PROVIDER=openai_compat`, `OPENAI_BASE_URL=https://api.groq.com/openai/v1`. Model to be confirmed from the student's Groq console (must support tool calling). Free-tier rate limits matter for the Phase 10 eval (C4).
@@ -87,7 +94,7 @@
 - [x] Phase 6 — Agent loop
 - [x] Phase 7 — explain_result + verifier
 - [x] Phase 8 — demo_walkthrough
-- [x] Phase 9 — CLI → C3b (awaiting student report)
+- [x] Phase 9 — CLI → C3b ✔ (run by agent; 1 issue deferred to Phase 10 prompt iteration)
 - [ ] Phase 10 — Evaluation → C4, C5
 - [ ] Phase 11 — Docs & report → C6
 - [ ] Phase 12 — FYP backend hook → C7

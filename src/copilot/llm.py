@@ -71,12 +71,19 @@ class LLMClient:
 
     # ------------------------------------------------------------------ public API
     def chat(self, messages: list[dict], tools: list[dict] | None = None, system: str | None = None) -> dict:
-        """Send a conversation; returns {"text", "tool_calls", "usage", "raw"}."""
+        """Send a conversation; returns {"text", "tool_calls", "usage", "raw"}.
+
+        `usage` also reports `retries` and `retry_wait_s` (time spent waiting after rate
+        limits / server errors), so slow answers can be explained honestly.
+        """
         call = self._chat_anthropic if self.provider == "anthropic" else self._chat_openai
-        return self._with_retry(lambda: call(messages, tools or [], system))
+        waits: list[float] = []
+        out = self._with_retry(lambda: call(messages, tools or [], system), waits)
+        out["usage"] = {**(out.get("usage") or {}), "retries": len(waits), "retry_wait_s": round(sum(waits), 1)}
+        return out
 
     # ------------------------------------------------------------------ retry
-    def _with_retry(self, fn):
+    def _with_retry(self, fn, waits: list[float]):
         sdk = self._sdk
         for attempt in range(MAX_RETRIES + 1):
             try:
@@ -86,11 +93,13 @@ class LLMClient:
             except (sdk.RateLimitError, sdk.InternalServerError, sdk.APIConnectionError, sdk.APITimeoutError) as exc:
                 if attempt == MAX_RETRIES:
                     raise LLMError(f"{self.provider}: {self._describe(exc)} — gave up after {MAX_RETRIES} retries") from None
-                time.sleep(self._backoff(attempt, exc))
+                waits.append(self._backoff(attempt, exc))
+                time.sleep(waits[-1])
             except sdk.APIStatusError as exc:
                 status = getattr(exc, "status_code", None)
                 if status is not None and status >= 500 and attempt < MAX_RETRIES:
-                    time.sleep(self._backoff(attempt, exc))
+                    waits.append(self._backoff(attempt, exc))
+                    time.sleep(waits[-1])
                     continue
                 raise LLMError(f"{self.provider}: {self._describe(exc)}") from None
 
