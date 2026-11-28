@@ -2,7 +2,18 @@
 from functools import lru_cache
 from pathlib import Path
 
+import pytest
+
+import copilot.explain
 from copilot.bounds import analyze
+
+
+@pytest.fixture(autouse=True)
+def _no_real_llm_in_offline_tests(request, monkeypatch):
+    """Offline tests must never call the real LLM: explain_result then uses its template.
+    Tests marked @pytest.mark.llm are left alone."""
+    if "llm" not in request.keywords:
+        monkeypatch.setattr(copilot.explain, "_default_llm", lambda: None)
 
 DATA = Path(__file__).resolve().parent.parent / "data"
 SCEN_DIRS = {d.name[:3]: d for d in sorted((DATA / "scenarios").glob("S*")) if d.is_dir()}

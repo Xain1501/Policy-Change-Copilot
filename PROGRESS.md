@@ -3,7 +3,7 @@
 > Agent memory file. In a new session: read this file and `AGENT_INSTRUCTIONS.md` first, then resume at the first unfinished item.
 
 ## Current status
-**Phase 6 DONE.** Next: Phase 7 — `explain_result` with LLM + grounding verifier.
+**Phase 7 DONE.** Next: Phase 8 — `demo_walkthrough` (`demo.py`).
 
 ## Done
 - Read `AGENT_INSTRUCTIONS.md` fully (416 lines), `README.md`, `data/README.md`, `requirements.txt`, `.env.example`, `.gitignore`.
@@ -51,8 +51,14 @@
   - **Live acceptance (Groq, gpt-oss-20b):** "What changed between the old and new policy in S01?" → called only `diff_rules(S01)`, correct answer (`/ledger/*` removed, `/ledger/public/*` added), 2 LLM calls, 1.1 s, 2889 in / 249 out tokens.
   - Extra live check: "Is the change in S10 risky? Use the sparse logs." → `diff_rules` → `compute_bounds(sparse)` → `explain_result` → answer with 21–361 of 1000 (2.1%–36.1%), 21 newly allowed, +340 possible. All numbers from tools. 4 LLM calls, 14.1 s (the model re-sends both JSON objects to explain_result, which is slow — watch latency in Phase 10).
 
+- **Phase 7 (2026-11-28):** `src/copilot/explain.py` — `EXPLAIN_PROMPT` (spec wording + "do not use any number not in INPUT_JSON"), `numbers_in` (handles `1,000` and decimals), `verify_numbers(text, *sources)` (every number in the text must appear in the JSON of result/diff; number words pass), `explain_result(result, diff, llm, max_attempts=2)` → LLM text if verified, else one retry, else deterministic `template_explanation` (`fallback_used=true`); LLM unavailable/error → template. Returns `attempts` and `rejected_numbers` for transparency.
+  - `tests/conftest.py`: autouse fixture stops offline tests from ever calling the real LLM (explain falls back to template).
+  - Tests `tests/test_explain.py`: verifier accepts grounded text / rejects invented `150` / allows number words / uses diff numbers; template verified against itself for all 39 result types (S01–S12 × 3 sets + S13, S14, corrupt); content per status; retry-then-success; two failures → template; LLM error → template. **pytest: 285 passed, 3 deselected.**
+  - **Live acceptance (S01/partial + diff):** verified on attempt 1, no rejected numbers, independent re-check passed (11, 0, 48, 941, 1000, 59, 1.1 %, 5.9 %).
+  - **Observed limitation (for report / Phase 10):** the verifier checks numbers only, not meaning. The live text said "No dry run was performed" (misreading the empty `dry_run_policies` list) and mentioned internal fields ("backend used is builtin"). Candidate prompt fix in Phase 10: tell the model to ignore internal/bookkeeping fields (`backend`, `short_circuit_identical_policies`, empty `dry_run_policies`, `warnings` when empty).
+
 ## Next
-1. Phase 7 — `explain.py`: LLM explanation with the strict prompt, number verifier (regex; every number must appear in the input JSON), one retry, then template fallback (`fallback_used=true`). Tests `tests/test_explain.py` (verifier rejects invented number; template correct per status; LLM tests marked).
+1. Phase 8 — `demo.py`: deterministic `demo_walkthrough()` (no LLM): S01 on sparse → partial → complete via the real tools; ordered steps `{step, title, tool, result}` + `takeaway_facts` (widths); test: widths non-increasing, final width 0.
 
 ## Decisions
 - **LLM provider: Groq free tier** (OpenAI-compatible) → `LLM_PROVIDER=openai_compat`, `OPENAI_BASE_URL=https://api.groq.com/openai/v1`. Model to be confirmed from the student's Groq console (must support tool calling). Free-tier rate limits matter for the Phase 10 eval (C4).
@@ -73,7 +79,7 @@
 - [x] Phase 4 — LLM adapter → C3a (not needed — smoke passed)
 - [x] Phase 5 — Tools & sandbox
 - [x] Phase 6 — Agent loop
-- [ ] Phase 7 — explain_result + verifier
+- [x] Phase 7 — explain_result + verifier
 - [ ] Phase 8 — demo_walkthrough
 - [ ] Phase 9 — CLI → C3b
 - [ ] Phase 10 — Evaluation → C4, C5
