@@ -115,10 +115,11 @@ def compute_bounds(old_policies: list[dict], new_policies: list[dict], observati
     }
 
 
-def analyze(old_path, new_path, obs_path, simulate_dry_run: bool = False) -> dict:
+def analyze(old_path, new_path, obs_path, simulate_dry_run: bool = False, backend=None) -> dict:
     """File-level wrapper: load both policy files and the observations, then compute bounds.
 
-    Dry-run policies are left out unless `simulate_dry_run=True`.
+    Dry-run policies are left out unless `simulate_dry_run=True`. `backend` is any object
+    with `.compute(old, new, observations)` (see backend.py); default is the built-in engine.
     Status precedence: ERROR (either policy file) > UNSUPPORTED > INCONSISTENT/ERROR
     (observations) > SUCCESS. Never raises.
     """
@@ -139,7 +140,10 @@ def analyze(old_path, new_path, obs_path, simulate_dry_run: bool = False) -> dic
     if obs["status"] != "SUCCESS":
         return {**obs, "warnings": warnings}
 
-    result = compute_bounds(old["policies"], new["policies"], obs["records"])
+    if backend is None:
+        result = compute_bounds(old["policies"], new["policies"], obs["records"])
+    else:
+        result = dict(backend.compute(old["policies"], new["policies"], obs["records"]))
     result["warnings"] = warnings
     result["dry_run_policies"] = {"old": old["dry_run_policies"], "new": new["dry_run_policies"]}
     result["simulate_dry_run"] = simulate_dry_run

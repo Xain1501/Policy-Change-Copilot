@@ -3,7 +3,7 @@
 > Agent memory file. In a new session: read this file and `AGENT_INSTRUCTIONS.md` first, then resume at the first unfinished item.
 
 ## Current status
-**Phase 4 DONE** (smoke test passed on Groq; C3a not triggered). Next: Phase 5 — Tools & sandbox.
+**Phase 5 DONE.** Next: Phase 6 — Agent loop (`agent.py`).
 
 ## Done
 - Read `AGENT_INSTRUCTIONS.md` fully (416 lines), `README.md`, `data/README.md`, `requirements.txt`, `.env.example`, `.gitignore`.
@@ -39,8 +39,15 @@
   - Offline adapter tests `tests/test_llm.py` (config errors, OpenAI + Anthropic message conversion with fake clients, retry-then-succeed and give-up). Real-API test marked `llm`. **pytest: 177 passed, 1 deselected.**
   - Not verified: the Anthropic path against the real API (no Anthropic key) — only offline conversion tests.
 
+- **Phase 5 (2026-11-28):**
+  - `src/copilot/sandbox.py` — `resolve(path, root=None)`: allows only files directly inside `data/scenarios/Sxx_*/`, `data/observations/`, `data/real_istio_policies/` with suffix .yaml/.yml/.jsonl; rejects `manifest.json`, `.env`, any `..` component, absolute paths elsewhere, symlinks resolving outside, directories, non-strings. Rejection → `{"status":"ERROR","message":"path not allowed"}`.
+  - `src/copilot/backend.py` — `BoundsBackend` Protocol, `BuiltinBackend`, `get_backend()` (reads `BOUNDS_BACKEND`, default builtin; unknown → tool ERROR). `bounds.analyze(..., backend=)` now uses it.
+  - `src/copilot/explain.py` — deterministic `template_explanation` (all statuses) + `explain_result` (template-only for now; Phase 7 adds LLM + verifier).
+  - `src/copilot/tools.py` — 6 tools (`list_datasets`, `load_policies`, `diff_rules`, `compute_bounds`, `explain_result`, `demo_walkthrough`), `SCHEMAS` with when-to-use / when-not / returns descriptions, `TOOLS` registry, `tool_schemas()`, `run_tool()`. `@never_raise` checks arguments against the signature (invented arg names → clear ERROR) and turns any exception into ERROR. Scenario ids are lenient (`s1`, `S01`). `list_datasets` returns IDs only (no titles; folder suffixes like `_narrow_path` are stripped). `compute_bounds` never returns raw records. `demo_walkthrough` returns ERROR "not available yet" until Phase 8.
+  - Tests `tests/test_tools.py`: sandbox allow/reject (incl. symlink escape in a temp project), backend selection, every tool's happy path, 12 failure cases (S99, `../.env`, manifest via paths and via observation_set, `/etc/passwd`, missing args, invented arg, bad JSON, unknown tool), fuzz of every argument × 13 garbage values (never raises, always JSON). **pytest: 229 passed, 1 deselected.**
+
 ## Next
-1. Phase 5 — `sandbox.py` (path allow-list; block manifest/.env/traversal/symlinks), `backend.py` (`get_backend()` → builtin), `tools.py` (6 tools + JSON schemas + `TOOLS` registry; never raise). Tests `tests/test_tools.py`.
+1. Phase 6 — `agent.py`: `Agent(llm, tools, system_prompt, max_steps=8).run(user_message, history) -> AgentResult(final_text, tool_trace, steps, latency_s)`; tool results as JSON truncated to 6000 chars; JSONL tracing in `traces/`; system prompt v1 from Section 8 (`PROMPT_VERSION = "v1"`). Acceptance: S01 "what changed" calls `diff_rules` (uses a few Groq calls).
 
 ## Decisions
 - **LLM provider: Groq free tier** (OpenAI-compatible) → `LLM_PROVIDER=openai_compat`, `OPENAI_BASE_URL=https://api.groq.com/openai/v1`. Model to be confirmed from the student's Groq console (must support tool calling). Free-tier rate limits matter for the Phase 10 eval (C4).
@@ -59,7 +66,7 @@
 - [x] Phase 2 — Evaluator & bounds → C2 ✔ (fixes applied)
 - [x] Phase 3 — Semantic diff
 - [x] Phase 4 — LLM adapter → C3a (not needed — smoke passed)
-- [ ] Phase 5 — Tools & sandbox
+- [x] Phase 5 — Tools & sandbox
 - [ ] Phase 6 — Agent loop
 - [ ] Phase 7 — explain_result + verifier
 - [ ] Phase 8 — demo_walkthrough
