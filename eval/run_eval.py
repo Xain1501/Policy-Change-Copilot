@@ -238,6 +238,9 @@ def run(args) -> int:
             "model_calls": res.steps + res.usage.get("tool_llm_calls", 0),
             "input_tokens": res.usage.get("input_tokens", 0),
             "output_tokens": res.usage.get("output_tokens", 0), "error": res.error or "",
+            "guard_triggered": getattr(res, "guard_triggered", False),
+            "guard_fallback": getattr(res, "guard_fallback", None) or "",
+            "guard_ungrounded": " ".join(getattr(res, "guard_ungrounded", []) or []),
             "final_text": text,
         }
         row["faithful"] = row["unsupported_numbers"] == "" and row["fake_tool_mimicry"] == ""
@@ -277,6 +280,15 @@ def run(args) -> int:
     return 0
 
 
+def guard_line(rows: list[dict]) -> str:
+    """Summary line for the v5 final-answer number guard (Python 3.10-compatible formatting)."""
+    triggered = sum(bool(r.get("guard_triggered")) for r in rows)
+    fallbacks = ", ".join("%s=%s" % (r["query_id"], r["guard_fallback"]) for r in rows if r.get("guard_fallback"))
+    drafts = ", ".join("%s: %s" % (r["query_id"], r["guard_ungrounded"]) for r in rows if r.get("guard_ungrounded"))
+    line = "- Final-answer number guard (v5+): triggered %d time(s); fallbacks: %s" % (triggered, fallbacks or "none")
+    return line + ("; ungrounded first drafts: " + drafts if drafts else "")
+
+
 def _pct(values: list[bool]) -> str:
     return f"{100 * sum(values) / len(values):.0f}% ({sum(values)}/{len(values)})" if values else "n/a"
 
@@ -286,7 +298,8 @@ def write_outputs(rows: list[dict], model: str, prompt_version: str, label: str 
     cols = ["query_id", "category", "query", "called_tools", "statuses", "tool_ok", "faithful", "unsupported_numbers",
             "fake_tool_mimicry",
             "expected", "correct", "no_bounds_ok", "graceful", "adversarial", "latency_s", "rate_limit_wait_s", "model_calls",
-            "input_tokens", "output_tokens", "error", "final_text"]
+            "input_tokens", "output_tokens", "error", "guard_triggered", "guard_fallback", "guard_ungrounded",
+            "final_text"]
     with (RESULTS / "eval_results.csv").open("w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=cols)
         w.writeheader()
@@ -316,7 +329,9 @@ def write_outputs(rows: list[dict], model: str, prompt_version: str, label: str 
              f"Queries: {len(rows)}",
              f"- Model calls: {sum(r['model_calls'] for r in rows)}  |  Tokens in/out: "
              f"{sum(r['input_tokens'] for r in rows)}/{sum(r['output_tokens'] for r in rows)}  |  "
-             f"Rate-limit waiting: {sum(r['rate_limit_wait_s'] for r in rows):.0f}s", "",
+             f"Rate-limit waiting: {sum(r['rate_limit_wait_s'] for r in rows):.0f}s",
+             guard_line(rows),
+             "",
              "| Metric | Value |", "|---|---|"] + [f"| {k} | {v} |" for k, v in m.items()]
     lines += ["", "## Per query", "",
               "| ID | Tools called | Tool sel. | Faithful | Correct | No bounds | Graceful/Adv. | Latency (wait) |",

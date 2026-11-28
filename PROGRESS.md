@@ -3,9 +3,9 @@
 > Agent memory file. In a new session: read this file and `AGENT_INSTRUCTIONS.md` first, then resume at the first unfinished item.
 
 ## Current status
-**Phase 10 v4: PAUSED by Groq's daily token limit (200k tokens/day).** Done: v4 code + metric changes, held-out run (once), rep1 18/20. Remaining: rep1 Q19–Q20, rep2, rep3 (≈ 215k tokens → needs more than one day's quota), then items 5–6 (final evidence, `docs/rubric_sheet_v4.csv`, final commit "Phase 10: v4, held-out set, repeat runs"), then stop at **C5**.
+**v5 built and tested offline; Phase 11 drafts and Phase 12 skeleton written. Waiting for Groq's daily quota** to run the **3 full v5 repeat runs** (students say "resume"). Then: per-metric mean + worst run, `docs/rubric_sheet_v5.csv` from v5 rep1, evidence in `eval/results/final/`, final commit "Phase 10: v5, held-out set, repeat runs", stop at **C5**. Also pending: **C7** answer (where is the FYP code?).
 
-Snapshot (2026-11-28 20:10): WIP commit on `main`; `pytest -q` → 333 passed, 3 deselected. Model `openai/gpt-oss-20b` on Groq; `PROMPT_VERSION = "v4"` (v3 system prompt + slimmed explain payload).
+Snapshot (2026-11-28 ~20:45): `pytest -q` → 354 passed, 1 skipped (FYP contract test, skips until wired), 3 deselected (live LLM). Model `openai/gpt-oss-20b` on Groq; `PROMPT_VERSION = "v5"` (system prompt = v3 rules 1–11; v4 explain payload; v5 code fixes).
 
 ## Done
 - Read `AGENT_INSTRUCTIONS.md` fully (416 lines), `README.md`, `data/README.md`, `requirements.txt`, `.env.example`, `.gitignore`.
@@ -101,9 +101,17 @@ Snapshot (2026-11-28 20:10): WIP commit on `main`; `pytest -q` → 333 passed, 3
   - `.gitignore`: `eval/results/*` + `!eval/results/final/`. `eval/results/final/` holds v1/v3 full summaries, v4 held-out summary+csv, v4 rep1 partial summary+csv — scanned: no key / org id / endpoint.
   - Not yet decided (ask students): whether to fix the `obs_corrupt` naming after the held-out run (any fix must not be re-scored on the held-out set).
 
+- **v5 post-held-out fixes (2026-11-28, offline; requested by students)** — `docs/PROMPT_ITERATIONS.md` v5 section. Held-out results stay as reported for v4 (not re-run/re-scored); v4 rep1-partial kept in `eval/results/final/` as supporting data.
+  - **Final-answer number guard** (H04): `agent.py` `ungrounded_numbers` (verify_numbers vs all tool outputs; IDs + ints ≤ 10 exempt) → one retry naming the numbers → fallback to verified `explain_result` text, else `template_answer(trace)`. Rejected drafts not kept in history. `guard_triggered/guard_fallback/guard_ungrounded` in AgentResult, traces, eval CSV + summary line. `verify_numbers` gained `ignore_ids` / `small_int_max`.
+  - **UNSUPPORTED wording** (H05): `policy.UNSUPPORTED_NOTE` ("valid Istio … NOT supported by this analysis tool … do not edit or remove these fields just to get around this limitation") as `message` on every UNSUPPORTED result (policy, analyze, diff_files, load_policies) and in the template. Removed the old template advice "Remove or rewrite those constructs". ERROR wording intentionally unchanged (ERROR = real file problem).
+  - **Aliases** (H06): `obs_<name>`, `obs_<name>.jsonl` (case-insensitive) for all four sets; `list_datasets.accepted_observation_set_names`; other names still rejected.
+  - Python 3.10 compatibility: replaced a 3.12-only nested f-string in `run_eval.py`; all files parse with the 3.10 grammar.
+- **Phase 12 skeleton:** `backend.FypBackend` (docstring = wiring contract: inputs, output keys/meaning, soundness, error mapping), `BOUNDS_BACKEND=fyp` → clear tool ERROR "not wired yet"; `REQUIRED_RESULT_KEYS`; `test_fyp_backend_contract` (skips until wired; then builtin vs fyp must agree exactly on obs_complete for S01–S12).
+- **Phase 11 drafts:** `README.md` (rewritten: install/.env/CLI/tests/eval/repo map, both OS), `docs/ARCHITECTURE.md` (Mermaid diagram, loop, tools, engine semantics, guardrails table, adapter, FYP hook), `docs/REPORT.md` (draft with real v1/v3/v4/held-out numbers; `[TBD]` for title page, v5 results, rubric, commit hash), `docs/VIVA_NOTES.md` (25 Q&A). Placeholders: `grep -n "\[TBD" docs/*.md`.
+
 ## Next
-0. **Resume v4 runs when the daily quota allows** (Groq TPD 200k, rolling): `python eval/run_eval.py --only Q19,Q20 --label rep1_rest`, then `--label rep2`, then `--label rep3` (each full run ≈ 105k tokens incl. explain calls — at most one full run per ~day). Then: per-metric mean + worst run across rep1–rep3, latency with/without waits; copy rep summaries/CSVs into `eval/results/final/`; regenerate `docs/rubric_sheet_v4.csv` from rep1 (Q01–Q18 from the partial run + Q19–Q20 from rep1_rest); final commit "Phase 10: v4, held-out set, repeat runs".
-1. **CHECKPOINT C5** — two students independently score every answer in `docs/rubric_sheet_v4.csv` (NOT v3) (0 = unclear/wrong, 1 = partly clear, 2 = clear and correct) in columns `rater_a` / `rater_b`; then `python eval/run_eval.py --score-rubric docs/rubric_sheet_v3.csv` → rater means, combined mean, exact-agreement count. Record the result here and in `docs/PROMPT_ITERATIONS.md` / the report (metric 6).
+0. **On "resume" — v5 repeat runs** (Groq TPD 200k rolling; one full run ≈ 105k tokens → at most ~1.9 runs per 24 h): run `--label rep1`, `rep2`, `rep3` sequentially (the harness stops+saves at the daily limit; finish a partial run with `--only <remaining IDs> --label repN_rest`). Then: per-metric mean and worst run across rep1–rep3 + latency with/without waits + guard triggers; copy summaries/CSVs into `eval/results/final/` (scan for key/org id); `docs/rubric_sheet_v5.csv` from v5 rep1; fill `[TBD]` v5 numbers in REPORT/PROMPT_ITERATIONS; commit "Phase 10: v5, held-out set, repeat runs".
+1. **CHECKPOINT C5** — two students independently score every answer in `docs/rubric_sheet_v5.csv` (from v5 rep1; NOT v3/v4) (0 = unclear/wrong, 1 = partly clear, 2 = clear and correct) in columns `rater_a` / `rater_b`; then `python eval/run_eval.py --score-rubric docs/rubric_sheet_v3.csv` → rater means, combined mean, exact-agreement count. Record the result here and in `docs/PROMPT_ITERATIONS.md` / the report (metric 6).
 2. **Phase 11** — `README.md`, `docs/ARCHITECTURE.md`, `docs/REPORT.md`, `docs/VIVA_NOTES.md` → **CHECKPOINT C6** (export as .docx/PDF?). Needs title-page details from the students.
 3. Phase 12 — `FypBackend` skeleton + `BOUNDS_BACKEND=fyp` → **CHECKPOINT C7** (where is the FYP code?).
 4. Phase 13 — final verification (`pytest -q`, `docs/DEMO_TRANSCRIPT.md`, latest eval summary, Section 11 checklist, PROGRESS → DONE).
@@ -136,9 +144,9 @@ Snapshot (2026-11-28 20:10): WIP commit on `main`; `pytest -q` → 333 passed, 3
 - [x] Phase 7 — explain_result + verifier
 - [x] Phase 8 — demo_walkthrough
 - [x] Phase 9 — CLI → C3b ✔ (run by agent; 1 issue deferred to Phase 10 prompt iteration)
-- [ ] Phase 10 — Evaluation → C4 ✔; v4 repeat runs paused (daily limit); C5 pending
-- [ ] Phase 11 — Docs & report → C6
-- [ ] Phase 12 — FYP backend hook → C7
+- [ ] Phase 10 — Evaluation → C4 ✔; held-out ✔ (v4); v5 repeat runs pending (daily quota); C5 pending
+- [ ] Phase 11 — Docs & report → C6 (drafts written; [TBD] placeholders for v5 numbers + title page)
+- [ ] Phase 12 — FYP backend hook → C7 (skeleton + contract test done; waiting for C7 answer)
 - [ ] Phase 13 — Final verification
 
 ## Commands

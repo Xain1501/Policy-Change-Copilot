@@ -19,7 +19,8 @@ Groq's free-tier limit of 8,000 tokens/minute (e.g. Q11 in v3 subset: 16.0 s, of
 
 Targets from the spec: tool selection ≥ 85 %, numeric faithfulness 100 %, result correctness 100 %,
 graceful failure 100 %, mean latency < 20 s. **v1 missed two targets; v3 meets all of them on its full run.**
-v4 (same prompt, slimmed explain payload, stricter metrics) is reported below, including a held-out set.
+v4 (same prompt, slimmed explain payload, stricter metrics) is reported below, including a held-out set;
+v5 adds three post-held-out code fixes (guard, UNSUPPORTED wording, aliases) and is the version for the final repeat runs.
 
 ## v1 — baseline (system prompt from AGENT_INSTRUCTIONS.md Section 8, unchanged)
 
@@ -126,6 +127,28 @@ because of these results.
   rate-limit wait, 1.9 s / 5.4 s excl. waits), then Groq returned HTTP 429 **"tokens per day (TPD): Limit
   200000"** at Q19. Saved as `eval/results/final/v4_rep1_partial_*`.
 - **rep2, rep3:** not started. Remaining work needs ≈ 215k tokens (> one day's 200k quota).
+
+## v5 — post-held-out fixes (code only; system prompt identical to v3/v4)
+
+These fixes were made **after** the v4 held-out run, each because a held-out case exposed the problem.
+The held-out results above **stay as reported for v4**; the held-out set was **not** re-run or re-scored
+(doing so would turn it into a tuning set). v5 is evaluated only on the 20-query set (3 repeat runs).
+The v4 rep1-partial run is kept in `eval/results/final/` as supporting data.
+
+| Fix | Exposed by | What changed |
+|---|---|---|
+| **Final-answer number guard** | **H04** (rounded 17.8 % / 17.6 % to "17–18 %") | `agent.py`: before an answer is returned, `verify_numbers` checks it against **all tool outputs of that run** (same exemptions as the metric: IDs like S01 and integers ≤ 10). If a number is ungrounded: one retry that names the numbers ("do not round or compute, do not call tools"); if it still fails, the answer is replaced by the (already verified) `explain_result` text if one exists, else a deterministic template built from the tool results. Rejected drafts are not kept in the history. `guard_triggered`, `guard_fallback`, `guard_ungrounded` recorded in `AgentResult`, traces and eval CSV/summary. |
+| **UNSUPPORTED wording** | **H05** ("Istio only supports ALLOW or DENY"; suggested replacing fields) | Every UNSUPPORTED result (`policy`, `analyze`, `diff_files`, `load_policies`) now carries a `message`: the features are **valid Istio syntax**, **not supported by this analysis tool**, the policy may be correct, and it **should not be edited to get around the limitation**. The template explanation says the same. Also found: the old template fallback itself said "Remove or rewrite those constructs to analyse this change" — removed. ERROR wording unchanged on purpose: ERROR means a real problem in the file (e.g. YAML syntax error), where "valid Istio, don't edit" would be false. |
+| **Observation-set aliases** | **H06** (`observation_set="obs_corrupt"` rejected → model asked instead of retrying) | `tools.py`: `complete/partial/sparse/corrupt` also accept `obs_<name>` and `obs_<name>.jsonl` (case-insensitive); `list_datasets` returns `accepted_observation_set_names`; the `observation_set` description mentions file names. Other names (e.g. `obs_manifest`, `manifest.json`) are still rejected. |
+
+Tests: guard (H04 case: "17-18 %" → retry told "17, 18"; fallback to explain text; fallback to template;
+v1-Q20-style no-tool answer; grounded answer not touched), UNSUPPORTED wording across all three tools and the
+template, aliases for every set + rejection of other names. **pytest: 353 passed, 3 deselected.**
+
+### v5 repeat runs (3 × full 20-query set) — PENDING (daily quota)
+
+Placeholders until the runs exist: per-metric mean and worst run, latency with/without rate-limit waits,
+guard trigger counts. `docs/rubric_sheet_v5.csv` will be generated from v5 rep1.
 
 ## Manual review of the final v3 answers (all 20 read by hand)
 

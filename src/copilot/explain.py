@@ -28,18 +28,31 @@ def numbers_in(text: str) -> set[float]:
     return {float(n) for n in NUMBER_RE.findall(THOUSANDS_RE.sub("", text))}
 
 
-def verify_numbers(text: str, *sources) -> tuple[bool, list[str]]:
+ID_RE = re.compile(r"\b[SQH]\d+\b")          # scenario / query IDs such as S01, Q07, H04
+
+
+def verify_numbers(text: str, *sources, ignore_ids: bool = False, small_int_max: int | None = None
+                   ) -> tuple[bool, list[str]]:
     """True if every number in `text` appears somewhere in the JSON of `sources`.
 
     Returns (ok, unsupported_numbers). Words like "one"/"two" are not digits, so they pass.
+    `ignore_ids` skips IDs like S01; `small_int_max` skips integers up to that value (list counters).
     """
     allowed = set()
     for src in sources:
         if src is not None:
             allowed |= numbers_in(json.dumps(src))
-    bad = sorted({n for n in NUMBER_RE.findall(THOUSANDS_RE.sub("", text)) if float(n) not in allowed},
-                 key=float)
-    return (not bad, bad)
+    if ignore_ids:
+        text = ID_RE.sub(" ", text)
+    bad = set()
+    for n in NUMBER_RE.findall(THOUSANDS_RE.sub("", text)):
+        v = float(n)
+        if small_int_max is not None and v.is_integer() and v <= small_int_max:
+            continue
+        if v not in allowed:
+            bad.add(n)
+    bad_sorted = sorted(bad, key=float)
+    return (not bad_sorted, bad_sorted)
 
 
 # ----------------------------------------------------------------------------- template
@@ -68,8 +81,10 @@ def template_explanation(result: dict, diff: dict | None = None) -> str:
                          "decide them are missing from the logs.")
     elif status == "UNSUPPORTED":
         fields = ", ".join(result.get("unsupported_fields") or []) or "; ".join(result.get("reasons", []))
-        parts.append(f"No bounds can be given: the policy uses features outside the supported subset ({fields}). "
-                     "Remove or rewrite those constructs to analyse this change.")
+        parts.append(f"No bounds can be given: the policy uses {fields}. These are valid Istio features, but they "
+                     "are not supported by this analysis tool. The policy may be correct as it is - do not edit or "
+                     "remove these fields just to get around the tool's limitation, because that would change what "
+                     "the policy does.")
     elif status == "INCONSISTENT":
         ex = result.get("examples") or []
         first = f" For example, line {ex[0]['line']}: {ex[0]['problem']}." if ex else ""

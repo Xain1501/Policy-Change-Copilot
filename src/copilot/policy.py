@@ -28,6 +28,11 @@ SOURCE_FIELDS = ("principals", "notPrincipals", "namespaces", "notNamespaces")
 OPERATION_FIELDS = ("methods", "notMethods", "paths", "notPaths")
 SPEC_IGNORED = {"selector"}          # accepted but ignored (single-workload assumption)
 DRY_RUN_ANNOTATION = "istio.io/dry-run"
+UNSUPPORTED_NOTE = (
+    "These features are valid Istio AuthorizationPolicy syntax, but they are NOT supported by this analysis tool, "
+    "which only models ALLOW/DENY policies using principals, namespaces, methods and paths. The policy itself may "
+    "be perfectly correct. Do not edit or remove these fields just to get around this limitation - that would "
+    "change what the policy does. No bounds can be computed for this policy with this tool.")
 
 
 class _Issues:
@@ -189,8 +194,9 @@ def parse_policy_text(text: str, label: str = "<text>", simulate_dry_run: bool =
                             f"decision: {names}")
 
     if issues.reasons:
-        return {"status": "UNSUPPORTED", "reasons": issues.reasons, "unsupported_fields": sorted(issues.fields),
-                "policies": [], "warnings": warnings, "dry_run_policies": dry_run_names}
+        return {"status": "UNSUPPORTED", "message": UNSUPPORTED_NOTE, "reasons": issues.reasons,
+                "unsupported_fields": sorted(issues.fields), "policies": [], "warnings": warnings,
+                "dry_run_policies": dry_run_names}
     if not policies:
         warnings.append(f"no enforced AuthorizationPolicy found in {label}")
     return {"status": "SUCCESS", "policies": policies, "warnings": warnings, "dry_run_policies": dry_run_names}

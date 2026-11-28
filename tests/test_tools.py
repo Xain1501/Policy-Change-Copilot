@@ -153,3 +153,75 @@ def test_no_tool_ever_raises_and_results_are_json(name):
             assert isinstance(r, dict) and r["status"] in {"SUCCESS", "ERROR", "UNSUPPORTED", "INCONSISTENT"}
             json.dumps(r)
     assert run_tool(name, "not a dict")["status"] == "ERROR"
+
+
+# ---------------------------------------------------------------- v5: UNSUPPORTED wording (held-out H05)
+@pytest.mark.parametrize("name, args", [
+    ("compute_bounds", {"scenario_id": "S13", "observation_set": "sparse"}),
+    ("diff_rules", {"scenario_id": "S13"}),
+    ("load_policies", {"scenario_id": "S13"}),
+])
+def test_unsupported_message_blames_the_tool_not_istio(name, args):
+    r = run_tool(name, args)
+    assert r["status"] == "UNSUPPORTED"
+    msg = r["message"].lower()
+    assert "not supported by this analysis tool" in msg
+    assert "valid istio" in msg
+    assert "do not edit" in msg
+
+
+def test_unsupported_template_explanation_wording():
+    from copilot.explain import template_explanation
+    text = template_explanation(run_tool("compute_bounds", {"scenario_id": "S13", "observation_set": "sparse"})).lower()
+    assert "valid istio" in text and "not supported by this analysis tool" in text and "do not edit" in text
+    assert "remove or rewrite" not in text
+
+
+# ---------------------------------------------------------------- v5: observation-set aliases (held-out H06)
+@pytest.mark.parametrize("alias", ["corrupt", "obs_corrupt", "obs_corrupt.jsonl", "OBS_CORRUPT", " obs_corrupt.jsonl "])
+def test_obs_corrupt_aliases_reach_inconsistent(alias):
+    r = run_tool("compute_bounds", {"scenario_id": "S03", "observation_set": alias})
+    assert r["status"] == "INCONSISTENT" and r["observation_set"] == "corrupt"
+
+
+@pytest.mark.parametrize("name", ["complete", "partial", "sparse"])
+def test_aliases_for_every_set(name):
+    a = run_tool("compute_bounds", {"scenario_id": "S01", "observation_set": name})
+    b = run_tool("compute_bounds", {"scenario_id": "S01", "observation_set": f"obs_{name}.jsonl"})
+    assert (a["lower"], a["upper"]) == (b["lower"], b["upper"]) and b["observation_set"] == name
+
+
+def test_list_datasets_shows_accepted_names():
+    r = run_tool("list_datasets", {})
+    assert r["accepted_observation_set_names"]["corrupt"] == ["corrupt", "obs_corrupt", "obs_corrupt.jsonl"]
+    assert set(r["accepted_observation_set_names"]) == set(r["observation_sets"])
+
+
+def test_aliases_do_not_open_other_files():
+    for bad in ["obs_manifest", "obs_../.env", "obs_complete.json", "manifest.json"]:
+        assert run_tool("compute_bounds", {"scenario_id": "S01", "observation_set": bad})["status"] == "ERROR"
+
+
+# ---------------------------------------------------------------- Phase 12: FYP backend hook
+def test_fyp_backend_not_wired_gives_clear_error(monkeypatch):
+    monkeypatch.setenv("BOUNDS_BACKEND", "fyp")
+    r = run_tool("compute_bounds", {"scenario_id": "S01", "observation_set": "complete"})
+    assert r["status"] == "ERROR" and r["backend"] == "fyp" and "not wired yet" in r["message"]
+
+
+def test_fyp_backend_contract():
+    """When FypBackend is wired, it must agree exactly with the builtin engine on obs_complete."""
+    from copilot.backend import REQUIRED_RESULT_KEYS, BuiltinBackend, FypBackend
+    from copilot.bounds import validate_observations
+    from copilot.policy import load_policy_file
+    obs = validate_observations(sandbox.PROJECT_ROOT / "data/observations/obs_complete.jsonl")["records"]
+    fyp, builtin = FypBackend(), BuiltinBackend()
+    for d in sorted((sandbox.PROJECT_ROOT / "data/scenarios").glob("S*"))[:12]:
+        old, new = load_policy_file(d / "old.yaml")["policies"], load_policy_file(d / "new.yaml")["policies"]
+        try:
+            got = fyp.compute(old, new, obs)
+        except NotImplementedError:
+            pytest.skip("FypBackend not wired yet (Phase 12 skeleton)")
+        want = builtin.compute(old, new, obs)
+        assert all(k in got for k in REQUIRED_RESULT_KEYS)
+        assert (got["lower"], got["upper"]) == (want["lower"], want["upper"]), d.name

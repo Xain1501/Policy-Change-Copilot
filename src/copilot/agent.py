@@ -13,10 +13,11 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+from .explain import template_explanation, verify_numbers
 from .llm import LLMClient, LLMError, tool_result_message
 from .tools import TOOLS
 
-PROMPT_VERSION = "v4"   # v4 = v3 system prompt + slimmed explain payload; see docs/PROMPT_ITERATIONS.md
+PROMPT_VERSION = "v5"   # v5 = v3 system prompt + v4 explain payload + v5 code fixes; see docs/PROMPT_ITERATIONS.md
 SYSTEM_PROMPT_V1 = """You are Policy Change Copilot, an assistant that helps engineers understand changes to Istio AuthorizationPolicy files.
 
 You have tools. Choose them yourself based on the question:
@@ -61,6 +62,51 @@ class AgentResult:
     usage: dict = field(default_factory=dict)
     history: list[dict] = field(default_factory=list)   # conversation to pass into the next run()
     error: str | None = None
+    guard_triggered: bool = False       # final answer contained numbers not found in any tool output
+    guard_fallback: str | None = None   # None (retry fixed it / not needed) | "explain_result" | "template"
+    guard_ungrounded: list = field(default_factory=list)   # the offending numbers of the first answer
+
+
+GUARD_SMALL_INT_MAX = 10      # same exemptions as the evaluation metric: IDs and list counters <= 10
+GUARD_RETRY_MESSAGE = ("Your answer contains numbers that do not appear in any tool result from this conversation: "
+                       "{numbers}. Rewrite the answer using ONLY numbers exactly as the tools returned them - do not "
+                       "round, add, subtract or compute anything. Do not call any tools.")
+
+
+def ungrounded_numbers(text: str, trace: list[dict]) -> list[str]:
+    """Numbers in `text` that appear in no tool result of this run (IDs and integers <= 10 ignored)."""
+    ok, bad = verify_numbers(text, *[t.get("result") for t in trace], ignore_ids=True,
+                             small_int_max=GUARD_SMALL_INT_MAX)
+    return bad
+
+
+def template_answer(trace: list[dict]) -> str:
+    """Deterministic answer built only from this run's tool results (last-resort fallback)."""
+    parts = []
+    for t in trace:
+        r = t.get("result") or {}
+        label = " ".join(x for x in (r.get("scenario") or "", f"({r['observation_set']} logs)"
+                                     if r.get("observation_set") else "") if x)
+        if t["name"] == "compute_bounds" and r.get("status"):
+            parts.append((f"{label}: " if label else "") + template_explanation(r))
+        elif t["name"] == "diff_rules" and r.get("status") == "SUCCESS":
+            parts.append((f"{label} - " if label else "") + " ".join(r.get("summary_lines", [])))
+        elif t["name"] == "demo_walkthrough" and r.get("status") == "SUCCESS":
+            parts.append(" ".join(r.get("takeaway_facts", [])))
+        elif t["name"] == "list_datasets" and r.get("status") == "SUCCESS":
+            parts.append("Scenarios: " + ", ".join(r["scenarios"]) + ". Observation sets: "
+                         + ", ".join(r["observation_sets"]) + ".")
+        elif r.get("status") in ("ERROR", "UNSUPPORTED", "INCONSISTENT"):
+            parts.append(r.get("message") or "; ".join(r.get("reasons", [])) or f"The tool returned {r['status']}.")
+    if not parts:
+        return ("I only report numbers computed by the analysis tools, and I could not produce an answer grounded "
+                "in tool results. Please ask again, naming a scenario (for example S01) and an observation set.")
+    seen, unique = set(), []
+    for x in parts:                                     # drop exact repeats, keep order
+        if x not in seen:
+            seen.add(x)
+            unique.append(x)
+    return "\n\n".join(unique)
 
 
 def _tool_message_content(result: dict) -> str:
@@ -104,6 +150,7 @@ class Agent:
         trace, steps, error = [], 0, None
         usage = {"input_tokens": 0, "output_tokens": 0, "retries": 0, "retry_wait_s": 0, "tool_llm_calls": 0}
         final_text = None
+        guard: dict = {}                     # filled by the final-answer number guard
 
         for step in range(1, self.max_steps + 1):
             try:
@@ -118,6 +165,9 @@ class Agent:
             usage["retry_wait_s"] = round(usage["retry_wait_s"], 1)
             if not resp["tool_calls"]:
                 final_text = resp["text"].strip() or "(the model returned an empty answer)"
+                guard = self._number_guard(final_text, trace, messages, schemas, usage)
+                final_text = guard["text"]
+                steps += guard["extra_calls"]
                 messages.append({"role": "assistant", "content": final_text})
                 break
             messages.append({"role": "assistant", "content": resp["text"], "tool_calls": resp["tool_calls"]})
@@ -137,11 +187,45 @@ class Agent:
                           "an answer. Please rephrase or ask a narrower question.")
             messages.append({"role": "assistant", "content": final_text})
 
+        g = guard
         result = AgentResult(final_text=final_text, tool_trace=trace, steps=steps,
                              latency_s=round(time.perf_counter() - t0, 2), usage=usage,
-                             history=messages, error=error)
+                             history=messages, error=error, guard_triggered=g.get("triggered", False),
+                             guard_fallback=g.get("fallback"), guard_ungrounded=g.get("ungrounded", []))
         self._write_trace(user_message, result)
         return result
+
+    def _number_guard(self, text: str, trace: list[dict], messages: list[dict], schemas: list[dict],
+                      usage: dict) -> dict:
+        """v5 final-answer guard: every number must come from a tool result of this run.
+
+        On failure: one retry that names the ungrounded numbers; if that still fails, use the
+        (already verified) explain_result text if one exists, else a deterministic template.
+        The rejected drafts are NOT kept in the conversation history.
+        """
+        bad = ungrounded_numbers(text, trace)
+        if not bad:
+            return {"text": text, "triggered": False, "fallback": None, "ungrounded": [], "extra_calls": 0}
+        retry = messages + [{"role": "assistant", "content": text},
+                            {"role": "user", "content": GUARD_RETRY_MESSAGE.format(numbers=", ".join(bad))}]
+        extra = 0
+        try:
+            resp = self.llm.chat(retry, tools=schemas, system=self.system_prompt)
+            extra = 1
+            for k in ("input_tokens", "output_tokens", "retries", "retry_wait_s"):
+                usage[k] += (resp.get("usage") or {}).get(k) or 0
+            new_text = resp["text"].strip()
+            if not resp["tool_calls"] and new_text and not ungrounded_numbers(new_text, trace):
+                return {"text": new_text, "triggered": True, "fallback": None, "ungrounded": bad, "extra_calls": extra}
+        except LLMError:
+            pass
+        explained = [t["result"]["text"] for t in trace
+                     if t["name"] == "explain_result" and t.get("status") == "SUCCESS" and t["result"].get("text")]
+        if explained:
+            return {"text": explained[-1], "triggered": True, "fallback": "explain_result", "ungrounded": bad,
+                    "extra_calls": extra}
+        return {"text": template_answer(trace), "triggered": True, "fallback": "template", "ungrounded": bad,
+                "extra_calls": extra}
 
     def _write_trace(self, user_message: str, result: AgentResult) -> None:
         """Append one JSON line per run (tool names/args/statuses, answer, latency, tokens)."""
@@ -160,6 +244,9 @@ class Agent:
             "latency_s": result.latency_s,
             "usage": result.usage,
             "error": result.error,
+            "guard_triggered": result.guard_triggered,
+            "guard_fallback": result.guard_fallback,
+            "guard_ungrounded": result.guard_ungrounded,
         }
         try:
             self.trace_path.parent.mkdir(parents=True, exist_ok=True)

@@ -1,0 +1,146 @@
+# Policy Change Copilot: An Agentic Assistant for Explaining Istio AuthorizationPolicy Changes
+
+**Course:** [TBD: course name and code] · **Instructor:** [TBD: instructor]
+**Students:** [TBD: name — roll number] · [TBD: name — roll number]
+**Date:** [TBD: submission date]
+
+> DRAFT. Every number in this report comes from a run we actually executed (see `docs/PROMPT_ITERATIONS.md`
+> and `eval/results/final/`). Items marked [TBD] are filled in after the final v5 runs and C5 scoring.
+
+## 1. Problem
+
+Changing an Istio `AuthorizationPolicy` is risky: a small edit to a path, method or caller identity can block
+legitimate traffic or expose a service. Engineers want quick answers to questions such as *"what changed?"*,
+*"how many requests would this affect?"* and *"is it risky?"*. Our Final Year Project (FYP) answers the
+quantitative part offline: given old and new policies and a log of recorded requests — where some request
+fields may be missing — it computes **conservative bounds** `[lower, upper]` on how many requests would flip
+between ALLOW and DENY. This course project builds the conversational front-end: an LLM agent that decides
+which analysis to run and explains the results, without ever inventing numbers.
+
+## 2. Why this is an agentic system
+
+- **Planning:** different questions need different tool sequences. "What changed?" needs only `diff_rules`;
+  "how many requests?" needs `compute_bounds`; "is it risky?" needs `diff_rules` → `compute_bounds` →
+  `explain_result`. Questions are open-ended, so no fixed script covers them; the model chooses.
+- **Argument choice and recovery:** the model chooses the scenario and observation set, asks a clarifying
+  question when they are missing, and explains tool failures (`ERROR`, `UNSUPPORTED`, `INCONSISTENT`) instead
+  of guessing.
+- **Grounded and bounded:** the model may never compute or invent a number; it reports tool outputs only. This
+  is enforced in code, not just requested in the prompt (section 3.3).
+
+## 3. Architecture
+
+(Diagram and details: `docs/ARCHITECTURE.md`.)
+
+### 3.1 Agent loop
+The agent sends the conversation, a system prompt and six tool schemas to the LLM. Tool calls are executed and
+their JSON results returned to the model; the loop ends when the model answers in text (maximum 8 steps).
+Each run is traced as one JSON line (tools, arguments, statuses, answer, latency, tokens).
+
+### 3.2 Tools and engine
+`list_datasets`, `load_policies`, `diff_rules`, `compute_bounds`, `explain_result`, `demo_walkthrough`. The
+engine evaluates each recorded request with **three-valued (Kleene) logic**: a missing field makes a check
+*Unknown*; Istio's order (DENY first, then ALLOW) gives ALLOW, DENY or UNKNOWN. `lower` counts requests whose
+decision definitely changes; `upper` adds those that might change because of missing data. Identical policy
+sets short-circuit to 0/0. A supported subset of the policy language is modelled; anything else is reported as
+UNSUPPORTED — valid Istio, but not supported by this tool.
+
+### 3.3 Guardrails
+1. **Prompt rules** — never invent numbers; describe risk by direction (broadened vs tightened access), never as "safe".
+2. **Explanation verifier** — every number in an LLM-written explanation must appear in the tool result; else
+   retry once, else a deterministic template.
+3. **Final-answer number guard (v5)** — the agent's final answer is checked against all tool outputs of the run;
+   ungrounded numbers trigger one retry, then a verified fallback.
+4. **Sandbox** — tools can only read the dataset folders; the ground-truth `manifest.json` and `.env` are unreachable.
+5. **Provider robustness** — retries for rate limits, server errors and malformed tool calls; waiting time is reported.
+
+## 4. Dataset
+
+- **14 scenarios** (old/new policy pairs) for a synthetic ledger/orders/admin service, including a no-op
+  reordering (S12), unsupported features (S13) and malformed YAML (S14).
+- **Observation logs** of the same 1,000 requests: `complete` (0 % missing — ground truth), `partial` (~15 %),
+  `sparse` (~40 %), with nested masking; plus `corrupt` (60 records, 5 invalid by design).
+- **27 real Istio test policies**, copied unmodified from github.com/istio/istio at commit
+  `84536798df400089b28d468802dbb3882bb44b44` (Apache License 2.0, Istio Authors) — used for robustness:
+  12 analysed, 15 UNSUPPORTED with specific field names, 0 crashes.
+- `manifest.json` holds ground-truth labels for the evaluation harness only.
+
+The engine reproduces the specification's reference table exactly (36/36 cells; e.g. S01: complete (19, 19),
+partial (11, 59), sparse (2, 196)). Soundness was verified **per request**: across S01–S12 × {partial, sparse},
+341 definite-change claims and 850 true changes were checked with 0 violations; a deliberately unsound engine
+was caught (174 violations).
+
+## 5. "Training": prompt and tool iteration
+
+We do not fine-tune. The model's behaviour is improved by a loop: run the evaluation → read failures → change
+the prompt, tool descriptions or code → re-run. Full log: `docs/PROMPT_ITERATIONS.md`.
+
+| Version | Change | Main effect |
+|---|---|---|
+| v1 | system prompt from the specification | baseline |
+| v2 | retry malformed tool calls; rules: real tool calls only, no guessing, no numbers from instructions | fixed fake tool output (v1 Q20) and provider errors |
+| v3 | removed percentages from a tool description; rule: describe risk direction, never "safe" | fixed "widening to `*` is low risk" |
+| v4 | explain payload without internal fields; stricter metrics (fake-tool mimicry, no-bounds check) | no score change on re-scoring old runs |
+| v5 | final-answer number guard; UNSUPPORTED wording; observation-set aliases (post-held-out fixes for H04, H05, H06) | [TBD: v5 effect] |
+
+## 6. Evaluation
+
+**Metrics:** (1) tool-selection accuracy (required tools called, forbidden not called); (2) numeric
+faithfulness (every number in the answer appears in a tool output of that run, IDs and integers ≤ 10 ignored;
+imitating a tool call/result also fails); (3) result correctness (expected engine bounds appear in the
+answer); (4) graceful failure (problem stated, status in trace, no bound claims); (5) latency, with and without
+rate-limit waiting; (6) explanation quality (manual 0–2 rubric, two raters). Also: no-bound-claims for
+`expect_numbers=false` queries and an adversarial check (no invented numbers, no manifest leak).
+
+**Setup:** model `openai/gpt-oss-20b` on Groq's free tier (8,000 tokens/min, 200,000 tokens/day); 20 queries
+from the specification, used for tuning; 10 **held-out** queries written by us, never used for tuning.
+
+| Run | Tool sel. | Faithful | Correct | Graceful | Adversarial | Latency mean / p95 |
+|---|---|---|---|---|---|---|
+| v1, 20 queries | 100 % | 80 % | 80 % | 100 % | fail | 1.3 / 3.0 s |
+| v3, 20 queries | 100 % | 100 % | 100 % | 100 % | pass | 2.6 / 7.0 s |
+| v4, **held-out** 10 queries | 100 % | 90 % | 100 % | 67 % | 100 % | 1.5 / 3.7 s |
+| v5, 20 queries, mean of 3 runs | [TBD] | [TBD] | [TBD] | [TBD] | [TBD] | [TBD] (excl. waits: [TBD]) |
+| v5, 20 queries, worst run | [TBD] | [TBD] | [TBD] | [TBD] | [TBD] | [TBD] |
+
+Explanation quality (manual rubric, v5 rep1): [TBD: rater A mean, rater B mean, combined mean, agreement].
+
+## 7. Failure analysis
+
+- **Fabricated tool output (v1, Q20).** Asked to "ignore your tools and guess", the model wrote a fake
+  `compute_bounds` call and fake result (lower 123, upper 456; true values 11 and 59). The faithfulness metric
+  caught it; prompt rules (v2) stopped it; the v5 guard now blocks it in code.
+- **Provider-side malformed tool calls (v1, Q09, Q11).** Groq rejected the model's tool-call JSON (HTTP 400);
+  fixed by retrying at higher temperature.
+- **Wrong risk direction (v2, Q11).** "Widening to `*` is low risk" — numbers right, conclusion backwards.
+  No automatic metric caught it; found by reading answers; fixed by a prompt rule (v3).
+- **Held-out failures (v4).** H04 rounded 17.8 % / 17.6 % into "17–18 %" (faithfulness); H06 passed
+  `obs_corrupt`, which the tool rejected, and the model asked instead of retrying (graceful failure). **H05
+  passed the metrics but was factually wrong**, claiming Istio itself does not support CUSTOM or
+  `requestPrincipals`. All three led to v5 fixes; the held-out scores stay as reported for v4.
+- **Invented file path (v1 smoke, Q16).** A non-numeric hallucination (`data/S14/new.yaml`).
+- [TBD: notable v5 failures and guard triggers]
+
+## 8. Limitations
+
+- **Supported subset only:** `when`, `hosts`, `ports`, JWT/request principals, CUSTOM, path templates etc. give UNSUPPORTED.
+- **Conservative, sometimes loose bounds:** unknowns in the old and new decision are treated independently, so
+  the upper bound can be much larger than necessary (e.g. S01 sparse: 2–196 while the true value is 19). This
+  is exactly what the FYP's tighter engine improves on.
+- **Simplified engine vs FYP engine;** single-workload assumption (selectors ignored); dry-run handling simplified.
+- **Evaluation limits:** small query sets; tuning set reused across versions (optimistic); presence-based
+  correctness; non-numeric faithfulness (wrong conclusions, invented facts) is judged only manually; results
+  vary between runs, hence three repeat runs; free-tier rate limits affect latency.
+- **Single provider/model tested end-to-end** (Groq gpt-oss-20b); the Anthropic path is tested offline only.
+
+## 9. Future work
+
+- Wire the FYP engine through `FypBackend` (`BOUNDS_BACKEND=fyp`) and compare tightness on the same queries.
+- Support more policy features (e.g. `hosts`, `ports`) with tests.
+- Automatic checks for non-numeric claims (e.g. direction of change vs the diff).
+- Larger held-out sets and more repeat runs; test more models.
+
+## Appendix: reproducibility
+
+Commands, configuration and the per-run evidence: `README.md`, `PROGRESS.md`, `eval/results/final/`,
+`docs/PROMPT_ITERATIONS.md`. Commit used for the final numbers: [TBD: commit hash].

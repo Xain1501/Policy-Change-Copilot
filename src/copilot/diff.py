@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 
-from .policy import load_policy_file, semantic_key
+from .policy import UNSUPPORTED_NOTE, load_policy_file, semantic_key
 
 ENTRY_KINDS = (("from", "source"), ("to", "operation"))
 
@@ -141,7 +141,8 @@ def diff_files(old_path, new_path, simulate_dry_run: bool = False) -> dict:
     if "UNSUPPORTED" in (old["status"], new["status"]):
         reasons = [f"{side}: {x}" for side, r in (("old", old), ("new", new)) for x in r.get("reasons", [])]
         fields = sorted({f for r in (old, new) for f in r.get("unsupported_fields", [])})
-        return {"status": "UNSUPPORTED", "reasons": reasons, "unsupported_fields": fields, "warnings": warnings}
+        return {"status": "UNSUPPORTED", "message": UNSUPPORTED_NOTE, "reasons": reasons,
+                "unsupported_fields": fields, "warnings": warnings}
     result = diff_policies(old["policies"], new["policies"])
     result["warnings"] = warnings
     return result

@@ -22,7 +22,7 @@ from .backend import get_backend
 from .bounds import analyze
 from .diff import diff_files
 from .explain import explain_result as _explain
-from .policy import load_policy_file
+from .policy import UNSUPPORTED_NOTE, load_policy_file
 
 DATA = sandbox.PROJECT_ROOT / "data"
 OBS_SETS = ("complete", "partial", "sparse", "corrupt")
@@ -75,11 +75,19 @@ def _resolve_pair(scenario_id, old_path, new_path):
     return old_p, new_p, None
 
 
+def accepted_obs_names(name: str) -> list[str]:
+    """All spellings accepted for an observation set, e.g. corrupt, obs_corrupt, obs_corrupt.jsonl."""
+    return [name, f"obs_{name}", f"obs_{name}.jsonl"]
+
+
+OBS_ALIASES = {alias: name for name in OBS_SETS for alias in accepted_obs_names(name)}
+
+
 def _resolve_obs(observation_set):
     if observation_set in (None, ""):
         return _err("observation_set is required: one of complete, partial, sparse, corrupt")
-    name = str(observation_set).strip().lower()
-    if name in OBS_SETS:
+    name = OBS_ALIASES.get(str(observation_set).strip().lower())
+    if name:
         return sandbox.resolve(DATA / "observations" / f"obs_{name}.jsonl"), name
     p = sandbox.resolve(observation_set)
     return (p, str(observation_set)) if p else dict(sandbox.NOT_ALLOWED)
@@ -89,7 +97,8 @@ def _resolve_obs(observation_set):
 @never_raise
 def list_datasets() -> dict:
     """IDs of the available scenarios and observation sets (no titles, no labels)."""
-    return {"status": "SUCCESS", "scenarios": _scenario_ids(), "observation_sets": list(OBS_SETS)}
+    return {"status": "SUCCESS", "scenarios": _scenario_ids(), "observation_sets": list(OBS_SETS),
+            "accepted_observation_set_names": {n: accepted_obs_names(n) for n in OBS_SETS}}
 
 
 @never_raise
@@ -112,6 +121,8 @@ def load_policies(scenario_id=None, old_path=None, new_path=None, simulate_dry_r
         out[side] = info
     statuses = {out["old"]["status"], out["new"]["status"]}
     out["status"] = "ERROR" if "ERROR" in statuses else "UNSUPPORTED" if "UNSUPPORTED" in statuses else "SUCCESS"
+    if out["status"] == "UNSUPPORTED":
+        out["message"] = UNSUPPORTED_NOTE
     return out
 
 
@@ -138,7 +149,10 @@ def compute_bounds(scenario_id=None, old_path=None, new_path=None, observation_s
         backend = get_backend()
     except ValueError as exc:
         return _err(str(exc))
-    result = analyze(pair[0], pair[1], obs[0], simulate_dry_run=bool(simulate_dry_run), backend=backend)
+    try:
+        result = analyze(pair[0], pair[1], obs[0], simulate_dry_run=bool(simulate_dry_run), backend=backend)
+    except NotImplementedError as exc:            # e.g. BOUNDS_BACKEND=fyp before the adapter is wired
+        return _err(str(exc), backend=backend.name)
     return {"scenario": pair[2], "observation_set": obs[1], "backend": backend.name, **result}
 
 
@@ -212,7 +226,8 @@ SCHEMAS = {
             "observation_set": {"type": "string",
                                 "description": "Which request log to use: 'complete' (no missing fields), 'partial' "
                                                "(some fields missing), 'sparse' (many fields missing) or 'corrupt' "
-                                               "(contains invalid records)."},
+                                               "(contains invalid records). File names such as 'obs_corrupt' or "
+                                               "'obs_corrupt.jsonl' are also accepted."},
         }, "required": ["observation_set"]},
     },
     "explain_result": {

@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 
 from .evaluator import decide
-from .policy import load_policy_file, semantic_key
+from .policy import UNSUPPORTED_NOTE, load_policy_file, semantic_key
 
 REQUIRED_KEYS = ("id", "method", "path", "source_principal", "source_namespace")
 NULLABLE_STR_KEYS = REQUIRED_KEYS[1:]
@@ -134,7 +134,8 @@ def analyze(old_path, new_path, obs_path, simulate_dry_run: bool = False, backen
                if r["status"] == "UNSUPPORTED" for x in r["reasons"]]
     if reasons:
         fields = sorted({f for r in (old, new) for f in r.get("unsupported_fields", [])})
-        return {"status": "UNSUPPORTED", "reasons": reasons, "unsupported_fields": fields, "warnings": warnings}
+        return {"status": "UNSUPPORTED", "message": UNSUPPORTED_NOTE, "reasons": reasons,
+                "unsupported_fields": fields, "warnings": warnings}
 
     obs = validate_observations(obs_path)
     if obs["status"] != "SUCCESS":
