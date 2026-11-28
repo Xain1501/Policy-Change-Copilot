@@ -5,3 +5,4 @@ __pycache__/
 traces/
 eval/results/
 .pytest_cache/
+*.egg-info/

@@ -3,7 +3,7 @@
 > Agent memory file. In a new session: read this file and `AGENT_INSTRUCTIONS.md` first, then resume at the first unfinished item.
 
 ## Current status
-**Phase 3 DONE.** Next: Phase 4 — LLM adapter (`llm.py`) + smoke tests against Groq → CHECKPOINT C3a if credentials/quota fail.
+**Phase 4 DONE** (smoke test passed on Groq; C3a not triggered). Next: Phase 5 — Tools & sandbox.
 
 ## Done
 - Read `AGENT_INSTRUCTIONS.md` fully (416 lines), `README.md`, `data/README.md`, `requirements.txt`, `.env.example`, `.gitignore`.
@@ -33,8 +33,14 @@
 
 - **Phase 3 (2026-11-28):** `src/copilot/diff.py` — `diff_policies` (keyed by name; identical rules cancel first so reordering is not reported; remaining rules paired in order → field-level `added`/`removed`; leftovers → `rules_added`/`rules_removed`; action changes; deterministic `summary_lines`), `diff_files` (passes through ERROR/UNSUPPORTED), `describe_rule`. S01 line matches the spec example exactly. Tests `tests/test_diff.py` (S01, S06, S07/S08, S12, S03/S04/S09/S10/S11 field changes, action change, rule reorder, failures). **pytest: 173 passed.**
 
+- **Phase 4 (2026-11-28):** `src/copilot/llm.py` — `LLMClient.chat(messages, tools, system) -> {text, tool_calls, usage, raw}` with one neutral message format converted to Anthropic (tool_use / tool_result blocks) or OpenAI-compatible (`role="tool"`); `tool_result_message()`; retry ×3 with exponential backoff (+Retry-After) on 429/5xx/network/timeout; SDK retries disabled; hard timeout (`LLM_TIMEOUT`, default 60 s); key-free `LLMError` messages. Added `pyproject.toml` + `pip install -e .` so `python -m copilot.…` works from anywhere (Windows too).
+  - **Model change:** `llama-3.3-70b-versatile` no longer exists on Groq (HTTP 404; key itself was accepted). Chat models available to this key: `openai/gpt-oss-20b`, `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`. Chose **`openai/gpt-oss-20b`** (cheapest suitable, supports tool calling); `gpt-oss-120b` is the fallback if tool selection is weak in Phase 10. `.env` model line updated; `.env.example` now documents the Groq option.
+  - **Smoke test (`python -m copilot.llm`) PASSED:** plain reply `'OK'` (0.2 s); model called `echo({'text': 'hello copilot'})`; after the tool result it replied `'hello copilot'` (1.1 s). 3 API calls used.
+  - Offline adapter tests `tests/test_llm.py` (config errors, OpenAI + Anthropic message conversion with fake clients, retry-then-succeed and give-up). Real-API test marked `llm`. **pytest: 177 passed, 1 deselected.**
+  - Not verified: the Anthropic path against the real API (no Anthropic key) — only offline conversion tests.
+
 ## Next
-1. Phase 4 — `llm.py`: `LLMClient.chat(messages, tools, system)` for `anthropic` and `openai_compat` (Groq), tool-result formatting for both, retry ×3 with backoff on 429/5xx, hard timeout, never log keys. Smoke: `python -m copilot.llm` → "OK" reply + dummy `echo` tool call. Uses a few Groq free-tier calls.
+1. Phase 5 — `sandbox.py` (path allow-list; block manifest/.env/traversal/symlinks), `backend.py` (`get_backend()` → builtin), `tools.py` (6 tools + JSON schemas + `TOOLS` registry; never raise). Tests `tests/test_tools.py`.
 
 ## Decisions
 - **LLM provider: Groq free tier** (OpenAI-compatible) → `LLM_PROVIDER=openai_compat`, `OPENAI_BASE_URL=https://api.groq.com/openai/v1`. Model to be confirmed from the student's Groq console (must support tool calling). Free-tier rate limits matter for the Phase 10 eval (C4).
@@ -52,7 +58,7 @@
 - [x] Phase 1 — Policy parsing
 - [x] Phase 2 — Evaluator & bounds → C2 ✔ (fixes applied)
 - [x] Phase 3 — Semantic diff
-- [ ] Phase 4 — LLM adapter → C3a
+- [x] Phase 4 — LLM adapter → C3a (not needed — smoke passed)
 - [ ] Phase 5 — Tools & sandbox
 - [ ] Phase 6 — Agent loop
 - [ ] Phase 7 — explain_result + verifier
@@ -69,11 +75,12 @@ Activate the virtual environment first:
 - Windows (PowerShell): `.venv\Scripts\Activate.ps1`   (cmd: `.venv\Scripts\activate.bat`)
 
 First-time setup on a new machine (e.g. the Windows teammate):
-- `python -m venv .venv` then activate, then `pip install -r requirements.txt`
+- `python -m venv .venv` then activate, then `pip install -r requirements.txt` and `pip install -e .`
 - copy `.env.example` → `.env` (bash: `cp .env.example .env`; Windows: `copy .env.example .env`) and fill the key
 
 Checks:
 - `python scripts/check_dataset.py`  — dataset sanity check
+- `python -m copilot.llm`            — LLM smoke test (3 API calls)
 - `python -m pytest -q`               — run tests (LLM tests skipped by default; `-m llm` to include)
 - `python -m pytest -q tests/test_reference_table.py -v` — show the reference-table check per cell
 - Unsupported-field table for real Istio files:
