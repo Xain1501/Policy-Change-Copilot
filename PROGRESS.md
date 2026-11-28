@@ -3,7 +3,7 @@
 > Agent memory file. In a new session: read this file and `AGENT_INSTRUCTIONS.md` first, then resume at the first unfinished item.
 
 ## Current status
-**Phase 7 DONE.** Next: Phase 8 — `demo_walkthrough` (`demo.py`).
+**Phase 8 DONE.** Next: Phase 9 — CLI (`cli.py`) → CHECKPOINT C3b.
 
 ## Done
 - Read `AGENT_INSTRUCTIONS.md` fully (416 lines), `README.md`, `data/README.md`, `requirements.txt`, `.env.example`, `.gitignore`.
@@ -57,8 +57,10 @@
   - **Live acceptance (S01/partial + diff):** verified on attempt 1, no rejected numbers, independent re-check passed (11, 0, 48, 941, 1000, 59, 1.1 %, 5.9 %).
   - **Observed limitation (for report / Phase 10):** the verifier checks numbers only, not meaning. The live text said "No dry run was performed" (misreading the empty `dry_run_policies` list) and mentioned internal fields ("backend used is builtin"). Candidate prompt fix in Phase 10: tell the model to ignore internal/bookkeeping fields (`backend`, `short_circuit_identical_policies`, empty `dry_run_policies`, `warnings` when empty).
 
+- **Phase 8 (2026-11-28):** `src/copilot/demo.py` — `demo_walkthrough()` (no LLM): step 1 `diff_rules(S01)`, steps 2–4 `compute_bounds(S01)` on sparse → partial → complete; slim results (fits one tool message, 1834 chars); `widths` and `takeaway_facts`. Output: (2, 196) width 194 → (11, 59) width 48 → (19, 19) width 0; exact 19 inside every range. Tests `tests/test_demo.py` (non-increasing widths, final 0, soundness, deterministic, JSON size). **pytest: 288 passed, 3 deselected.**
+
 ## Next
-1. Phase 8 — `demo.py`: deterministic `demo_walkthrough()` (no LLM): S01 on sparse → partial → complete via the real tools; ordered steps `{step, title, tool, result}` + `takeaway_facts` (widths); test: widths non-increasing, final width 0.
+1. Phase 9 — `cli.py`: `python -m copilot.cli` chat loop with `rich`; `/trace on|off`, `/scenarios` (IDs + titles from manifest, CLI layer only), `/reset`, `/help`, `/quit`; latency per answer; Ctrl+C; friendly missing-.env message. Then **CHECKPOINT C3b**.
 
 ## Decisions
 - **LLM provider: Groq free tier** (OpenAI-compatible) → `LLM_PROVIDER=openai_compat`, `OPENAI_BASE_URL=https://api.groq.com/openai/v1`. Model to be confirmed from the student's Groq console (must support tool calling). Free-tier rate limits matter for the Phase 10 eval (C4).
@@ -80,7 +82,7 @@
 - [x] Phase 5 — Tools & sandbox
 - [x] Phase 6 — Agent loop
 - [x] Phase 7 — explain_result + verifier
-- [ ] Phase 8 — demo_walkthrough
+- [x] Phase 8 — demo_walkthrough
 - [ ] Phase 9 — CLI → C3b
 - [ ] Phase 10 — Evaluation → C4, C5
 - [ ] Phase 11 — Docs & report → C6
