@@ -3,7 +3,7 @@
 > Agent memory file. In a new session: read this file and `AGENT_INSTRUCTIONS.md` first, then resume at the first unfinished item.
 
 ## Current status
-**Phase 5 DONE.** Next: Phase 6 — Agent loop (`agent.py`).
+**Phase 6 DONE.** Next: Phase 7 — `explain_result` with LLM + grounding verifier.
 
 ## Done
 - Read `AGENT_INSTRUCTIONS.md` fully (416 lines), `README.md`, `data/README.md`, `requirements.txt`, `.env.example`, `.gitignore`.
@@ -46,8 +46,13 @@
   - `src/copilot/tools.py` — 6 tools (`list_datasets`, `load_policies`, `diff_rules`, `compute_bounds`, `explain_result`, `demo_walkthrough`), `SCHEMAS` with when-to-use / when-not / returns descriptions, `TOOLS` registry, `tool_schemas()`, `run_tool()`. `@never_raise` checks arguments against the signature (invented arg names → clear ERROR) and turns any exception into ERROR. Scenario ids are lenient (`s1`, `S01`). `list_datasets` returns IDs only (no titles; folder suffixes like `_narrow_path` are stripped). `compute_bounds` never returns raw records. `demo_walkthrough` returns ERROR "not available yet" until Phase 8.
   - Tests `tests/test_tools.py`: sandbox allow/reject (incl. symlink escape in a temp project), backend selection, every tool's happy path, 12 failure cases (S99, `../.env`, manifest via paths and via observation_set, `/etc/passwd`, missing args, invented arg, bad JSON, unknown tool), fuzz of every argument × 13 garbage values (never raises, always JSON). **pytest: 229 passed, 1 deselected.**
 
+- **Phase 6 (2026-11-28):** `src/copilot/agent.py` — `SYSTEM_PROMPT` (Section 8, verbatim), `PROMPT_VERSION = "v1"`, `Agent(llm, tools, system_prompt, max_steps=8, trace_dir)`, `run(user_message, history) -> AgentResult(final_text, tool_trace, steps, latency_s, usage, history, error)`, `build_agent()`. Tool results sent as JSON, >6000 chars → `{"truncated": true, ...}`. Max-steps → clear "could not finish" message. LLM failures → apology text + `error`, no crash. One JSONL line per run in `traces/session_<timestamp>.jsonl` (prompt version, model, tool calls+args+status, answer, latency, tokens).
+  - Offline tests `tests/test_agent.py` with a scripted FakeLLM (tool round-trip, multi-tool + history, tool errors, max steps, LLM error, truncation, trace file). **pytest: 236 passed, 2 deselected** (live tests marked `llm`).
+  - **Live acceptance (Groq, gpt-oss-20b):** "What changed between the old and new policy in S01?" → called only `diff_rules(S01)`, correct answer (`/ledger/*` removed, `/ledger/public/*` added), 2 LLM calls, 1.1 s, 2889 in / 249 out tokens.
+  - Extra live check: "Is the change in S10 risky? Use the sparse logs." → `diff_rules` → `compute_bounds(sparse)` → `explain_result` → answer with 21–361 of 1000 (2.1%–36.1%), 21 newly allowed, +340 possible. All numbers from tools. 4 LLM calls, 14.1 s (the model re-sends both JSON objects to explain_result, which is slow — watch latency in Phase 10).
+
 ## Next
-1. Phase 6 — `agent.py`: `Agent(llm, tools, system_prompt, max_steps=8).run(user_message, history) -> AgentResult(final_text, tool_trace, steps, latency_s)`; tool results as JSON truncated to 6000 chars; JSONL tracing in `traces/`; system prompt v1 from Section 8 (`PROMPT_VERSION = "v1"`). Acceptance: S01 "what changed" calls `diff_rules` (uses a few Groq calls).
+1. Phase 7 — `explain.py`: LLM explanation with the strict prompt, number verifier (regex; every number must appear in the input JSON), one retry, then template fallback (`fallback_used=true`). Tests `tests/test_explain.py` (verifier rejects invented number; template correct per status; LLM tests marked).
 
 ## Decisions
 - **LLM provider: Groq free tier** (OpenAI-compatible) → `LLM_PROVIDER=openai_compat`, `OPENAI_BASE_URL=https://api.groq.com/openai/v1`. Model to be confirmed from the student's Groq console (must support tool calling). Free-tier rate limits matter for the Phase 10 eval (C4).
@@ -67,7 +72,7 @@
 - [x] Phase 3 — Semantic diff
 - [x] Phase 4 — LLM adapter → C3a (not needed — smoke passed)
 - [x] Phase 5 — Tools & sandbox
-- [ ] Phase 6 — Agent loop
+- [x] Phase 6 — Agent loop
 - [ ] Phase 7 — explain_result + verifier
 - [ ] Phase 8 — demo_walkthrough
 - [ ] Phase 9 — CLI → C3b
