@@ -1,0 +1,31 @@
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: multi-allow
+  namespace: prod
+spec:
+  selector:
+    matchLabels:
+      app: ledger
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/frontend/sa/web
+    to:
+    - operation:
+        methods:
+        - GET
+        paths:
+        - /api/*
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/batch/sa/etl
+    to:
+    - operation:
+        methods:
+        - GET
+        - POST
+        paths:
+        - /batch/*

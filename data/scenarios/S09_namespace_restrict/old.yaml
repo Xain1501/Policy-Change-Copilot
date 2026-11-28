@@ -1,0 +1,21 @@
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: ns-allow
+  namespace: prod
+spec:
+  selector:
+    matchLabels:
+      app: ledger
+  rules:
+  - from:
+    - source:
+        namespaces:
+        - frontend
+        - batch
+    to:
+    - operation:
+        methods:
+        - GET
+        paths:
+        - /api/*

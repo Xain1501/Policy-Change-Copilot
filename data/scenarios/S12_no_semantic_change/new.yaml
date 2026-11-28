@@ -1,0 +1,23 @@
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: orders-allow
+  namespace: prod
+spec:
+  selector:
+    matchLabels:
+      app: ledger
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/batch/sa/etl
+        - cluster.local/ns/frontend/sa/web
+    to:
+    - operation:
+        methods:
+        - POST
+        - GET
+        paths:
+        - /api/v1/*
+        - /api/orders/*

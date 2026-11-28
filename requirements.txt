@@ -1,0 +1,6 @@
+pyyaml
+python-dotenv
+anthropic
+openai
+pytest
+rich

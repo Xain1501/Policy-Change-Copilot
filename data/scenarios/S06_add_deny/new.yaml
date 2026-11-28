@@ -1,0 +1,39 @@
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: admin-allow
+  namespace: prod
+spec:
+  selector:
+    matchLabels:
+      app: ledger
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/frontend/sa/web
+        - cluster.local/ns/batch/sa/etl
+    to:
+    - operation:
+        methods:
+        - GET
+        - POST
+        paths:
+        - /admin/*
+        - /api/*
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: admin-deny
+  namespace: prod
+spec:
+  selector:
+    matchLabels:
+      app: ledger
+  action: DENY
+  rules:
+  - to:
+    - operation:
+        paths:
+        - /admin/*

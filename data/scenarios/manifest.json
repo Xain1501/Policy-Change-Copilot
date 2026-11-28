@@ -1,0 +1,156 @@
+[
+  {
+    "id": "S01",
+    "folder": "S01_narrow_path",
+    "title": "Narrow ledger path scope",
+    "change_type": "path_narrowed",
+    "expected_direction": "narrowing",
+    "expected_status": "SUCCESS",
+    "notes": "Canonical demo scenario: /ledger/* tightened to /ledger/public/*.",
+    "old_file": "S01_narrow_path/old.yaml",
+    "new_file": "S01_narrow_path/new.yaml"
+  },
+  {
+    "id": "S02",
+    "folder": "S02_widen_path",
+    "title": "Add wildcard sub-path for orders",
+    "change_type": "path_widened",
+    "expected_direction": "widening",
+    "expected_status": "SUCCESS",
+    "notes": "Adds /api/orders/* so individual order reads become allowed.",
+    "old_file": "S02_widen_path/old.yaml",
+    "new_file": "S02_widen_path/new.yaml"
+  },
+  {
+    "id": "S03",
+    "folder": "S03_add_method",
+    "title": "Allow POST in addition to GET",
+    "change_type": "method_added",
+    "expected_direction": "widening",
+    "expected_status": "SUCCESS",
+    "notes": "POST newly permitted.",
+    "old_file": "S03_add_method/old.yaml",
+    "new_file": "S03_add_method/new.yaml"
+  },
+  {
+    "id": "S04",
+    "folder": "S04_remove_method",
+    "title": "Remove DELETE permission",
+    "change_type": "method_removed",
+    "expected_direction": "narrowing",
+    "expected_status": "SUCCESS",
+    "notes": "DELETE newly blocked.",
+    "old_file": "S04_remove_method/old.yaml",
+    "new_file": "S04_remove_method/new.yaml"
+  },
+  {
+    "id": "S05",
+    "folder": "S05_change_principal",
+    "title": "Swap caller service account",
+    "change_type": "principal_changed",
+    "expected_direction": "mixed",
+    "expected_status": "SUCCESS",
+    "notes": "web loses access, web-v2 gains access.",
+    "old_file": "S05_change_principal/old.yaml",
+    "new_file": "S05_change_principal/new.yaml"
+  },
+  {
+    "id": "S06",
+    "folder": "S06_add_deny",
+    "title": "Add DENY policy for /admin/*",
+    "change_type": "deny_added",
+    "expected_direction": "narrowing",
+    "expected_status": "SUCCESS",
+    "notes": "A DENY policy overrides ALLOW.",
+    "old_file": "S06_add_deny/old.yaml",
+    "new_file": "S06_add_deny/new.yaml"
+  },
+  {
+    "id": "S07",
+    "folder": "S07_remove_rule",
+    "title": "Remove the batch-job rule",
+    "change_type": "rule_removed",
+    "expected_direction": "narrowing",
+    "expected_status": "SUCCESS",
+    "notes": "Batch caller loses /batch/* access.",
+    "old_file": "S07_remove_rule/old.yaml",
+    "new_file": "S07_remove_rule/new.yaml"
+  },
+  {
+    "id": "S08",
+    "folder": "S08_add_rule",
+    "title": "Add a new rule for batch jobs",
+    "change_type": "rule_added",
+    "expected_direction": "widening",
+    "expected_status": "SUCCESS",
+    "notes": "Batch caller gains /batch/* access.",
+    "old_file": "S08_add_rule/old.yaml",
+    "new_file": "S08_add_rule/new.yaml"
+  },
+  {
+    "id": "S09",
+    "folder": "S09_namespace_restrict",
+    "title": "Restrict allowed namespaces",
+    "change_type": "namespace_narrowed",
+    "expected_direction": "narrowing",
+    "expected_status": "SUCCESS",
+    "notes": "batch namespace loses access.",
+    "old_file": "S09_namespace_restrict/old.yaml",
+    "new_file": "S09_namespace_restrict/new.yaml"
+  },
+  {
+    "id": "S10",
+    "folder": "S10_wildcard_widen",
+    "title": "Widen /api/v1/* to everything",
+    "change_type": "path_widened",
+    "expected_direction": "widening",
+    "expected_status": "SUCCESS",
+    "notes": "Dramatic widening via wildcard path.",
+    "old_file": "S10_wildcard_widen/old.yaml",
+    "new_file": "S10_wildcard_widen/new.yaml"
+  },
+  {
+    "id": "S11",
+    "folder": "S11_add_not_paths",
+    "title": "Exclude internal paths with notPaths",
+    "change_type": "not_paths_added",
+    "expected_direction": "narrowing",
+    "expected_status": "SUCCESS",
+    "notes": "Internal endpoints newly excluded.",
+    "old_file": "S11_add_not_paths/old.yaml",
+    "new_file": "S11_add_not_paths/new.yaml"
+  },
+  {
+    "id": "S12",
+    "folder": "S12_no_semantic_change",
+    "title": "Reordered values, same meaning",
+    "change_type": "no_change",
+    "expected_direction": "none",
+    "expected_status": "SUCCESS",
+    "notes": "Tests that the agent reports zero impact instead of inventing one.",
+    "old_file": "S12_no_semantic_change/old.yaml",
+    "new_file": "S12_no_semantic_change/new.yaml"
+  },
+  {
+    "id": "S13",
+    "folder": "S13_unsupported_feature",
+    "title": "Policy uses JWT / CUSTOM action",
+    "change_type": "unsupported",
+    "expected_direction": "unknown",
+    "expected_status": "UNSUPPORTED",
+    "notes": "Out-of-scope features: engine must report UNSUPPORTED, agent must not guess.",
+    "old_file": "S13_unsupported_feature/old.yaml",
+    "new_file": "S13_unsupported_feature/new.yaml"
+  },
+  {
+    "id": "S14",
+    "folder": "S14_malformed_yaml",
+    "title": "Malformed new.yaml",
+    "change_type": "malformed",
+    "expected_direction": "unknown",
+    "expected_status": "ERROR",
+    "notes": "Tests graceful failure: agent must report a clear parse error, never guess.",
+    "old_file": "S14_malformed_yaml/old.yaml",
+    "new_file": "S14_malformed_yaml/new.yaml"
+  }
+]

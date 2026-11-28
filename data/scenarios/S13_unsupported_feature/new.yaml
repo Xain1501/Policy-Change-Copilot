@@ -1,0 +1,30 @@
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: jwt-allow
+  namespace: prod
+spec:
+  selector:
+    matchLabels:
+      app: ledger
+  rules:
+  - from:
+    - source:
+        requestPrincipals:
+        - https://issuer.example/*
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: ext-authz
+  namespace: prod
+spec:
+  selector:
+    matchLabels:
+      app: ledger
+  action: CUSTOM
+  rules:
+  - to:
+    - operation:
+        paths:
+        - /admin/*
