@@ -3,7 +3,7 @@
 > Agent memory file. In a new session: read this file and `AGENT_INSTRUCTIONS.md` first, then resume at the first unfinished item.
 
 ## Current status
-**C2 passed (with fixes, committed as "Phase 2: engine + C2 fixes").** Now: Phase 3 — Semantic diff.
+**Phase 3 DONE.** Next: Phase 4 — LLM adapter (`llm.py`) + smoke tests against Groq → CHECKPOINT C3a if credentials/quota fail.
 
 ## Done
 - Read `AGENT_INSTRUCTIONS.md` fully (416 lines), `README.md`, `data/README.md`, `requirements.txt`, `.env.example`, `.gitignore`.
@@ -31,8 +31,10 @@
   - Empty-list behaviour kept as is (students confirmed).
   - **pytest: 165 passed.**
 
+- **Phase 3 (2026-11-28):** `src/copilot/diff.py` — `diff_policies` (keyed by name; identical rules cancel first so reordering is not reported; remaining rules paired in order → field-level `added`/`removed`; leftovers → `rules_added`/`rules_removed`; action changes; deterministic `summary_lines`), `diff_files` (passes through ERROR/UNSUPPORTED), `describe_rule`. S01 line matches the spec example exactly. Tests `tests/test_diff.py` (S01, S06, S07/S08, S12, S03/S04/S09/S10/S11 field changes, action change, rule reorder, failures). **pytest: 173 passed.**
+
 ## Next
-1. Phase 3 — `diff.py` (`diff_policies`) + tests (S01 paths changed, S06 `admin-deny` added, S07 rule removed, S12 `semantic_equal`).
+1. Phase 4 — `llm.py`: `LLMClient.chat(messages, tools, system)` for `anthropic` and `openai_compat` (Groq), tool-result formatting for both, retry ×3 with backoff on 429/5xx, hard timeout, never log keys. Smoke: `python -m copilot.llm` → "OK" reply + dummy `echo` tool call. Uses a few Groq free-tier calls.
 
 ## Decisions
 - **LLM provider: Groq free tier** (OpenAI-compatible) → `LLM_PROVIDER=openai_compat`, `OPENAI_BASE_URL=https://api.groq.com/openai/v1`. Model to be confirmed from the student's Groq console (must support tool calling). Free-tier rate limits matter for the Phase 10 eval (C4).
@@ -49,7 +51,7 @@
 - [x] Phase 0 — Setup
 - [x] Phase 1 — Policy parsing
 - [x] Phase 2 — Evaluator & bounds → C2 ✔ (fixes applied)
-- [ ] Phase 3 — Semantic diff
+- [x] Phase 3 — Semantic diff
 - [ ] Phase 4 — LLM adapter → C3a
 - [ ] Phase 5 — Tools & sandbox
 - [ ] Phase 6 — Agent loop
