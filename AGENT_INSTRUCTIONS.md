@@ -1,3 +1,5 @@
+> Note: references to an FYP in this document come from the original spec and do not apply. This is a standalone course project (see README).
+
 # AGENT_INSTRUCTIONS.md — Build the "Policy Change Copilot" (A to Z)
 
 > **Audience:** an AI coding agent (e.g., Claude Code) working with two final-year CS students.

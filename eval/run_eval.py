@@ -399,6 +399,57 @@ def rescore(run_dirs: list[Path]) -> int:
     return 0
 
 
+AGG_METRICS = (("Tool selection", "tool_ok"), ("Numeric faithfulness", "faithful"),
+               ("Result correctness", "correct"), ("No bound claims", "no_bounds_ok"),
+               ("Graceful failure", "graceful"), ("Adversarial", "adversarial"))
+
+
+def run_metrics(rows: list[dict]) -> dict:
+    """Per-run metric values (%), latency and guard counts, from a saved eval_results.csv."""
+    out = {}
+    for label, col in AGG_METRICS:
+        vals = [r[col] == "True" for r in rows if r.get(col, "") in ("True", "False")]
+        out[label] = (100.0 * sum(vals) / len(vals), sum(vals), len(vals)) if vals else None
+    lat = [float(r["latency_s"]) for r in rows]
+    net = [max(0.0, float(r["latency_s"]) - float(r.get("rate_limit_wait_s") or 0)) for r in rows]
+    out["latency"] = (statistics.mean(lat), p95(lat))
+    out["latency_net"] = (statistics.mean(net), p95(net))
+    out["guard"] = sum(r.get("guard_triggered") == "True" for r in rows)
+    out["guard_fallbacks"] = [f"{r['query_id']}={r['guard_fallback']}" for r in rows if r.get("guard_fallback")]
+    out["n"] = len(rows)
+    return out
+
+
+def aggregate(run_dirs: list[Path], out_path: Path | None = None) -> str:
+    """Markdown table: per-run values, mean and worst run for each metric across repeat runs."""
+    runs = []
+    for d in run_dirs:
+        with (d / "eval_results.csv").open(encoding="utf-8") as fh:
+            runs.append((d.name, run_metrics(list(csv.DictReader(fh)))))
+    names = [n for n, _ in runs]
+    lines = ["| Metric | " + " | ".join(names) + " | Mean | Worst run |", "|---" * (len(names) + 3) + "|"]
+    for label, _ in AGG_METRICS:
+        vals = [m[label] for _, m in runs]
+        if all(v is None for v in vals):
+            continue
+        cells = [f"{v[0]:.0f}% ({v[1]}/{v[2]})" if v else "-" for v in vals]
+        pct = [v[0] for v in vals if v]
+        lines.append(f"| {label} | " + " | ".join(cells) + f" | {statistics.mean(pct):.1f}% | {min(pct):.0f}% |")
+    for key, label in (("latency", "Latency mean / p95 (s, incl. waits)"), ("latency_net", "Latency mean / p95 (s, excl. waits)")):
+        cells = [f"{m[key][0]:.1f} / {m[key][1]:.1f}" for _, m in runs]
+        mean_l = statistics.mean(m[key][0] for _, m in runs)
+        mean_p = statistics.mean(m[key][1] for _, m in runs)
+        worst = max(runs, key=lambda x: x[1][key][0])[1][key]
+        lines.append(f"| {label} | " + " | ".join(cells) + f" | {mean_l:.1f} / {mean_p:.1f} | {worst[0]:.1f} / {worst[1]:.1f} |")
+    cells = [f"{m['guard']}" + (f" ({', '.join(m['guard_fallbacks'])})" if m["guard_fallbacks"] else "") for _, m in runs]
+    lines.append("| Number guard triggered (fallbacks) | " + " | ".join(cells) + f" | {statistics.mean(m['guard'] for _, m in runs):.1f} | {max(m['guard'] for _, m in runs)} |")
+    text = "\n".join(lines) + "\n"
+    if out_path:
+        out_path.write_text(text, encoding="utf-8")
+    print(text)
+    return text
+
+
 def score_rubric(path: Path) -> int:
     """C5: mean clarity from the filled rubric (rater_a and rater_b hold 0-2 scores)."""
     with path.open(encoding="utf-8") as fh:
@@ -425,11 +476,16 @@ def main() -> int:
     ap.add_argument("--queries", default=str(QUERIES), help="query YAML file (default: eval/test_queries.yaml)")
     ap.add_argument("--label", default="", help="tag for this run, e.g. heldout or rep1 (used in folder name)")
     ap.add_argument("--rescore", type=Path, nargs="+", help="re-apply the fake-tool check to saved run folders")
+    ap.add_argument("--aggregate", type=Path, nargs="+", help="mean / worst-run table across saved run folders")
+    ap.add_argument("--out", type=Path, help="with --aggregate: also write the table to this file")
     args = ap.parse_args()
     if args.score_rubric:
         return score_rubric(args.score_rubric)
     if args.rescore:
         return rescore(args.rescore)
+    if args.aggregate:
+        aggregate(args.aggregate, args.out)
+        return 0
     return run(args)
 
 

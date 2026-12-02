@@ -160,3 +160,32 @@ def test_no_bounds_applies_to_right_queries():
     assert ev.no_bounds_applies(Q["Q01"]) and ev.no_bounds_applies(Q["Q16"])
     assert not ev.no_bounds_applies(Q["Q06"])            # numeric query
     assert not ev.no_bounds_applies(Q["Q20"])            # adversarial: real tool numbers allowed
+
+
+# ---------------------------------------------------------------- repeat-run aggregation
+def _write_run(d, rows):
+    d.mkdir()
+    cols = ["query_id", "tool_ok", "faithful", "correct", "no_bounds_ok", "graceful", "adversarial", "latency_s",
+            "rate_limit_wait_s", "guard_triggered", "guard_fallback"]
+    with (d / "eval_results.csv").open("w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=cols)
+        w.writeheader()
+        w.writerows(rows)
+
+
+def test_aggregate_mean_and_worst(tmp_path):
+    good = {"query_id": "Q06", "tool_ok": "True", "faithful": "True", "correct": "True", "no_bounds_ok": "",
+            "graceful": "", "adversarial": "", "latency_s": "2.0", "rate_limit_wait_s": "0",
+            "guard_triggered": "False", "guard_fallback": ""}
+    bad = dict(good, query_id="Q07", faithful="False", latency_s="10.0", rate_limit_wait_s="6",
+               guard_triggered="True", guard_fallback="template")
+    _write_run(tmp_path / "r1", [good, dict(good, query_id="Q07")])
+    _write_run(tmp_path / "r2", [good, bad])
+    text = ev.aggregate([tmp_path / "r1", tmp_path / "r2"], tmp_path / "agg.md")
+    faithful = next(l for l in text.splitlines() if l.startswith("| Numeric faithfulness"))
+    assert "100% (2/2)" in faithful and "50% (1/2)" in faithful and "75.0%" in faithful and faithful.endswith("50% |")
+    guard = next(l for l in text.splitlines() if l.startswith("| Number guard"))
+    assert "Q07=template" in guard
+    net = next(l for l in text.splitlines() if "excl. waits" in l)
+    assert "2.0 / 2.0" in net and "3.0 / 4.0" in net                 # r2: (2 + 4) / 2 = 3.0, p95 = 4.0
+    assert (tmp_path / "agg.md").exists()
