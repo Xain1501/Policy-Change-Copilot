@@ -3,9 +3,9 @@
 > Agent memory file. In a new session: read this file and `AGENT_INSTRUCTIONS.md` first, then resume at the first unfinished item.
 
 ## Current status
-**v5 built and tested offline; Phase 11 drafts and Phase 12 skeleton written. Waiting for Groq's daily quota** to run the **3 full v5 repeat runs** (students say "resume"). Then: per-metric mean + worst run, `docs/rubric_sheet_v5.csv` from v5 rep1, evidence in `eval/results/final/`, final commit "Phase 10: v5, held-out set, repeat runs", stop at **C5**. Also pending: **C7** answer (where is the FYP code?).
+**v5 repeat runs in progress (started 2026-12-02); docs being finalised.** Standalone course project (no external project link). Remaining: finish rep1–rep3 (Groq 200k tokens/day), per-metric mean + worst run, `docs/rubric_sheet_v5.csv` from rep1, fill `[TBD]` v5 numbers, regenerate report .docx/PDF, final commit "Phase 10: v5, held-out set, repeat runs", then **C5** (raters: Zain Saqib = `rater_a`, Abdul Wasay = `rater_b`).
 
-Snapshot (2026-11-28 ~20:45): `pytest -q` → 354 passed, 1 skipped (FYP contract test, skips until wired), 3 deselected (live LLM). Model `openai/gpt-oss-20b` on Groq; `PROMPT_VERSION = "v5"` (system prompt = v3 rules 1–11; v4 explain payload; v5 code fixes).
+Snapshot (2026-12-02): `pytest -q` → 354 passed, 1 skipped (external-backend contract test), 3 deselected (live LLM). Model `openai/gpt-oss-20b` on Groq; `PROMPT_VERSION = "v5"`. Code size ≈ 1,376 code lines (kept as is — over the 800–1200 target because of the v2–v5 guardrails; noted in the report).
 
 ## Done
 - Read `AGENT_INSTRUCTIONS.md` fully (416 lines), `README.md`, `data/README.md`, `requirements.txt`, `.env.example`, `.gitignore`.
@@ -106,14 +106,21 @@ Snapshot (2026-11-28 ~20:45): `pytest -q` → 354 passed, 1 skipped (FYP contrac
   - **UNSUPPORTED wording** (H05): `policy.UNSUPPORTED_NOTE` ("valid Istio … NOT supported by this analysis tool … do not edit or remove these fields just to get around this limitation") as `message` on every UNSUPPORTED result (policy, analyze, diff_files, load_policies) and in the template. Removed the old template advice "Remove or rewrite those constructs". ERROR wording intentionally unchanged (ERROR = real file problem).
   - **Aliases** (H06): `obs_<name>`, `obs_<name>.jsonl` (case-insensitive) for all four sets; `list_datasets.accepted_observation_set_names`; other names still rejected.
   - Python 3.10 compatibility: replaced a 3.12-only nested f-string in `run_eval.py`; all files parse with the 3.10 grammar.
-- **Phase 12 skeleton:** `backend.FypBackend` (docstring = wiring contract: inputs, output keys/meaning, soundness, error mapping), `BOUNDS_BACKEND=fyp` → clear tool ERROR "not wired yet"; `REQUIRED_RESULT_KEYS`; `test_fyp_backend_contract` (skips until wired; then builtin vs fyp must agree exactly on obs_complete for S01–S12).
-- **Phase 11 drafts:** `README.md` (rewritten: install/.env/CLI/tests/eval/repo map, both OS), `docs/ARCHITECTURE.md` (Mermaid diagram, loop, tools, engine semantics, guardrails table, adapter, FYP hook), `docs/REPORT.md` (draft with real v1/v3/v4/held-out numbers; `[TBD]` for title page, v5 results, rubric, commit hash), `docs/VIVA_NOTES.md` (25 Q&A). Placeholders: `grep -n "\[TBD" docs/*.md`.
+- **Phase 12 skeleton (2026-11-28; renamed 2026-12-02):** pluggable-engine extension point — now `backend.ExternalBackend` (docstring = contract: inputs, output keys/meaning, soundness, error mapping), `BOUNDS_BACKEND=external` → clear tool ERROR "No external bounds engine is wired"; `REQUIRED_RESULT_KEYS`; `test_external_backend_contract` (skips until an engine is wired; then builtin vs external must agree exactly on obs_complete for S01–S12).
+- **Phase 11 drafts:** `README.md` (rewritten: install/.env/CLI/tests/eval/repo map, both OS), `docs/ARCHITECTURE.md` (Mermaid diagram, loop, tools, engine semantics, guardrails table, adapter, pluggable-engine extension point), `docs/REPORT.md` (draft with real v1/v3/v4/held-out numbers; `[TBD]` for title page, v5 results, rubric, commit hash), `docs/VIVA_NOTES.md` (25 Q&A). Placeholders: `grep -n "\[TBD" docs/*.md`.
+
+- **2026-12-02 — standalone framing, title page, C6 (requested by students):**
+  - **Standalone course project:** removed every "companion to / front-end for / wrapper on" claim (README, REPORT, ARCHITECTURE, VIVA_NOTES, PROGRESS, code docstrings/comments); the bounds engine is described as this project's own work; "the tighter engine" now appears only as future work / extension point. `FypBackend` → **`ExternalBackend`** (`BOUNDS_BACKEND=external`), tests renamed (`test_external_backend_*`). **C7 closed: not applicable.** The only remaining "FYP"/"final-year" text is inside `AGENT_INSTRUCTIONS.md` (the original brief, left unchanged); none in code, docs, `.docx` or PDF. No proposal `.docx` exists in the repo.
+  - **Title page** (REPORT.md + exports): Policy Change Copilot · Agentic AI · Dr. Jawwad Shamsi · Zain Saqib (23K0588), Abdul Wasay (23K0685) · Date: [submission date]. Logo `docs/logo.png` (from the students' image; screenshot selection handles masked out; 184×184 px — low resolution, ≈ 140 dpi at 1.3 in) centred at the very top, 1.3 in wide.
+  - **C6 done:** `scripts/build_report.py` builds `docs/REPORT.docx` from `REPORT.md` (python-docx; A4, page numbers, content-sized tables) and `docs/REPORT.pdf` via LibreOffice (`--pdf`); `requirements-docs.txt` (python-docx). Currently 6 pages (title + 5). Re-run after the v5 numbers are filled in.
+  - **Code size kept** (1,376 code lines; 1,202 before v2 → +174 lines of v2–v5 guardrails); explained in REPORT §3.4.
+  - C5 raters set: Zain Saqib = `rater_a`, Abdul Wasay = `rater_b`.
 
 ## Next
 0. **On "resume" — v5 repeat runs** (Groq TPD 200k rolling; one full run ≈ 105k tokens → at most ~1.9 runs per 24 h): run `--label rep1`, `rep2`, `rep3` sequentially (the harness stops+saves at the daily limit; finish a partial run with `--only <remaining IDs> --label repN_rest`). Then: per-metric mean and worst run across rep1–rep3 + latency with/without waits + guard triggers; copy summaries/CSVs into `eval/results/final/` (scan for key/org id); `docs/rubric_sheet_v5.csv` from v5 rep1; fill `[TBD]` v5 numbers in REPORT/PROMPT_ITERATIONS; commit "Phase 10: v5, held-out set, repeat runs".
 1. **CHECKPOINT C5** — two students independently score every answer in `docs/rubric_sheet_v5.csv` (from v5 rep1; NOT v3/v4) (0 = unclear/wrong, 1 = partly clear, 2 = clear and correct) in columns `rater_a` / `rater_b`; then `python eval/run_eval.py --score-rubric docs/rubric_sheet_v3.csv` → rater means, combined mean, exact-agreement count. Record the result here and in `docs/PROMPT_ITERATIONS.md` / the report (metric 6).
 2. **Phase 11** — `README.md`, `docs/ARCHITECTURE.md`, `docs/REPORT.md`, `docs/VIVA_NOTES.md` → **CHECKPOINT C6** (export as .docx/PDF?). Needs title-page details from the students.
-3. Phase 12 — `FypBackend` skeleton + `BOUNDS_BACKEND=fyp` → **CHECKPOINT C7** (where is the FYP code?).
+3. ~~Phase 12 / C7~~ — **not applicable** (standalone course project, decided 2026-12-02); `ExternalBackend` stays as a documented extension point.
 4. Phase 13 — final verification (`pytest -q`, `docs/DEMO_TRANSCRIPT.md`, latest eval summary, Section 11 checklist, PROGRESS → DONE).
 
 ## Decisions
@@ -145,8 +152,8 @@ Snapshot (2026-11-28 ~20:45): `pytest -q` → 354 passed, 1 skipped (FYP contrac
 - [x] Phase 8 — demo_walkthrough
 - [x] Phase 9 — CLI → C3b ✔ (run by agent; 1 issue deferred to Phase 10 prompt iteration)
 - [ ] Phase 10 — Evaluation → C4 ✔; held-out ✔ (v4); v5 repeat runs pending (daily quota); C5 pending
-- [ ] Phase 11 — Docs & report → C6 (drafts written; [TBD] placeholders for v5 numbers + title page)
-- [ ] Phase 12 — FYP backend hook → C7 (skeleton + contract test done; waiting for C7 answer)
+- [ ] Phase 11 — Docs & report → C6 ✔ (.docx + PDF built; [TBD] only for v5 numbers, rubric means, commit hash)
+- [x] Phase 12 — pluggable backend → C7 **not applicable** (standalone project; `ExternalBackend` extension point + contract test)
 - [ ] Phase 13 — Final verification
 
 ## Commands
@@ -163,6 +170,7 @@ Checks:
 - `python -m copilot.llm`            — LLM smoke test (3 API calls)
 - `python -m copilot.cli`            — **start the chat** (type /help inside)
 - `python eval/run_eval.py --only Q01,Q06,Q16` — eval smoke subset; `python eval/run_eval.py` — full eval (≈ 50–70 calls, ~6–10 min with pacing; ask first); `python eval/run_eval.py --score-rubric docs/rubric_sheet_v3.csv` — after rubric scoring
+- `python scripts/build_report.py --pdf` — rebuild docs/REPORT.docx + REPORT.pdf (needs `pip install -r requirements-docs.txt` and LibreOffice)
 - `python -m pytest -q`               — run tests (LLM tests skipped by default; `-m llm` to include)
 - `python -m pytest -q tests/test_reference_table.py -v` — show the reference-table check per cell
 - Unsupported-field table for real Istio files:

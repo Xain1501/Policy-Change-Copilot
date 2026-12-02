@@ -151,7 +151,7 @@ def compute_bounds(scenario_id=None, old_path=None, new_path=None, observation_s
         return _err(str(exc))
     try:
         result = analyze(pair[0], pair[1], obs[0], simulate_dry_run=bool(simulate_dry_run), backend=backend)
-    except NotImplementedError as exc:            # e.g. BOUNDS_BACKEND=fyp before the adapter is wired
+    except NotImplementedError as exc:            # e.g. BOUNDS_BACKEND=external before an engine is wired
         return _err(str(exc), backend=backend.name)
     return {"scenario": pair[2], "observation_set": obs[1], "backend": backend.name, **result}
 

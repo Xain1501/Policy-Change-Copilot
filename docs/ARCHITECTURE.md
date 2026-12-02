@@ -12,7 +12,7 @@ flowchart LR
     S --> D[(data/ scenarios,<br/>observations,<br/>real Istio policies)]
     T --> P[policy.py<br/>parse + normalize]
     T --> F[diff.py<br/>semantic diff]
-    T --> B[backend.py<br/>builtin or FYP]
+    T --> B[backend.py<br/>builtin engine<br/>or external plug-in]
     B --> E[bounds.py + evaluator.py<br/>three-valued engine]
     T --> X[explain.py<br/>LLM text + number verifier]
     X -.->|explanation call| L
@@ -91,9 +91,11 @@ Retries: up to 3 with exponential backoff (honouring Retry-After) for 429/5xx/ne
 temperature 0.6 when the provider rejects a malformed tool call. Usage includes tokens, retries and time spent
 waiting for rate limits, including LLM calls made inside tools.
 
-## 7. FYP integration (`backend.py`)
+## 7. Pluggable bounds engine (`backend.py`)
 
-`compute_bounds` calls `get_backend()`. `BOUNDS_BACKEND=builtin` (default) uses this project's engine;
-`BOUNDS_BACKEND=fyp` selects `FypBackend`, a documented adapter skeleton for the FYP's tighter engine. The
-contract: same inputs (normalized policies + observation records), same output keys and meaning, and exact
-agreement with the builtin engine on complete logs (tested once wired).
+`compute_bounds` calls `get_backend()`. `BOUNDS_BACKEND=builtin` (default) uses this project's own engine.
+`BOUNDS_BACKEND=external` selects `ExternalBackend`, an extension point for plugging in a different bounds
+engine (for example a tighter one) without touching the agent, tools or evaluation. It is not wired; its
+docstring is the contract: same inputs (normalized policies + observation records), same output keys and
+meaning, soundness, and exact agreement with the builtin engine on complete logs (contract test included,
+skipped until an engine is plugged in).

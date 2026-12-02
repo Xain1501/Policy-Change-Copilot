@@ -54,7 +54,8 @@ as two and say "might change" — S12 on partial would give upper = 146 instead 
 
 **12. Why can the bounds be loose?**
 Because unknowns in old and new decisions are treated independently (conservative). S01 sparse gives 2–196
-while the truth is 19. The FYP's tighter engine addresses this.
+while the truth is 19. A tighter engine that tracks shared unknowns could be plugged in via `ExternalBackend`
+(future work).
 
 **13. How was the dataset built?**
 `scripts/generate_dataset.py` (seed 42): 14 synthetic policy pairs, 1,000 requests, masked into partial (~15 %)
@@ -105,10 +106,11 @@ Free tier, OpenAI-compatible, supports tool calling; the cheapest suitable model
 Limits: 8,000 tokens/min, 200,000 tokens/day — which is why runs are paced and spread over days.
 
 **24. What are the main limitations?**
-Supported subset only; conservative/loose bounds; simplified engine; single-workload assumption; small and
+Supported subset only; conservative/loose bounds (unknowns treated independently); single-workload assumption; small and
 partly reused evaluation sets; non-numeric faithfulness judged manually; one provider tested end-to-end.
 
-**25. How does this connect to the FYP?**
-`compute_bounds` goes through a backend interface. `BOUNDS_BACKEND=fyp` selects `FypBackend`, an adapter
-skeleton with a documented contract (same inputs/outputs, must agree exactly with the builtin engine on
-complete logs). Wiring the FYP's tighter engine requires no change to the agent, tools or evaluation.
+**25. Can the bounds engine be replaced?**
+Yes. `compute_bounds` goes through a backend interface; `BOUNDS_BACKEND=external` selects `ExternalBackend`, an
+extension point with a documented contract (same inputs/outputs, soundness, exact agreement with our engine on
+complete logs, checked by a contract test). A tighter engine could be plugged in with no change to the agent,
+tools or evaluation. This is a standalone course project; the engine we evaluate is our own.

@@ -5,8 +5,9 @@ A chat agent that answers natural-language questions about a change to an Istio 
 English. Every number it reports comes from a tool — never from the model's imagination — and a final-answer
 guard enforces that.
 
-Course project companion to our Final Year Project (FYP), which computes conservative lower/upper bounds on
-how many recorded HTTP requests would flip ALLOW↔DENY under a policy change when some request fields are missing.
+A standalone course project for *Agentic AI*. Its analysis engine — built in this project — computes
+conservative lower/upper bounds on how many recorded HTTP requests would flip ALLOW↔DENY under a policy change
+when some request fields are missing; the agent decides when to use it and explains the results.
 
 > Report: [`docs/REPORT.md`](docs/REPORT.md) · Architecture: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) ·
 > Viva Q&A: [`docs/VIVA_NOTES.md`](docs/VIVA_NOTES.md) · Prompt iterations: [`docs/PROMPT_ITERATIONS.md`](docs/PROMPT_ITERATIONS.md)
@@ -86,7 +87,7 @@ src/copilot/
   evaluator.py  three-valued (Kleene) evaluation of ALLOW/DENY policy sets for one request
   bounds.py     observation validation + [lower, upper] bounds engine + analyze()
   diff.py       semantic diff with deterministic summary lines
-  backend.py    BoundsBackend interface: builtin engine, FypBackend skeleton (BOUNDS_BACKEND)
+  backend.py    BoundsBackend interface: builtin engine + ExternalBackend extension point (BOUNDS_BACKEND)
   sandbox.py    path allow-list for tools (blocks manifest.json, .env, traversal, symlinks)
   llm.py        provider-agnostic LLM adapter (Anthropic / OpenAI-compatible), retries, usage
   tools.py      the 6 tools + JSON schemas + registry

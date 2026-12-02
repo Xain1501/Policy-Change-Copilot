@@ -1,21 +1,30 @@
-# Policy Change Copilot: An Agentic Assistant for Explaining Istio AuthorizationPolicy Changes
+<p align="center"><img src="logo.png" alt="University logo" width="125"></p>
 
-**Course:** [TBD: course name and code] · **Instructor:** [TBD: instructor]
-**Students:** [TBD: name — roll number] · [TBD: name — roll number]
-**Date:** [TBD: submission date]
+<h1 align="center">Policy Change Copilot</h1>
 
-> DRAFT. Every number in this report comes from a run we actually executed (see `docs/PROMPT_ITERATIONS.md`
-> and `eval/results/final/`). Items marked [TBD] are filled in after the final v5 runs and C5 scoring.
+<p align="center"><em>An agentic assistant for explaining Istio AuthorizationPolicy changes</em></p>
+
+<p align="center">
+<b>Course:</b> Agentic AI<br>
+<b>Instructor:</b> Dr. Jawwad Shamsi<br>
+<b>Team:</b> Zain Saqib (23K0588) · Abdul Wasay (23K0685)<br>
+<b>Date:</b> [submission date]
+</p>
+
+---
+
+> Every number in this report comes from a run we actually executed (see `docs/PROMPT_ITERATIONS.md` and
+> `eval/results/final/`). Items marked [TBD] are filled in after the final v5 runs and the manual rubric scoring.
 
 ## 1. Problem
 
 Changing an Istio `AuthorizationPolicy` is risky: a small edit to a path, method or caller identity can block
 legitimate traffic or expose a service. Engineers want quick answers to questions such as *"what changed?"*,
-*"how many requests would this affect?"* and *"is it risky?"*. Our Final Year Project (FYP) answers the
-quantitative part offline: given old and new policies and a log of recorded requests — where some request
-fields may be missing — it computes **conservative bounds** `[lower, upper]` on how many requests would flip
-between ALLOW and DENY. This course project builds the conversational front-end: an LLM agent that decides
-which analysis to run and explains the results, without ever inventing numbers.
+*"how many requests would this affect?"* and *"is it risky?"*. This project answers both parts. Its analysis
+engine (built in this project) takes old and new policies and a log of recorded requests — where some request
+fields may be missing — and computes **conservative bounds** `[lower, upper]` on how many requests would flip
+between ALLOW and DENY. On top of it, an LLM agent decides which analysis to run for a question and explains
+the results in plain English, without ever inventing numbers.
 
 ## 2. Why this is an agentic system
 
@@ -53,6 +62,13 @@ UNSUPPORTED — valid Istio, but not supported by this tool.
    ungrounded numbers trigger one retry, then a verified fallback.
 4. **Sandbox** — tools can only read the dataset folders; the ground-truth `manifest.json` and `.env` are unreachable.
 5. **Provider robustness** — retries for rate limits, server errors and malformed tool calls; waiting time is reported.
+
+### 3.4 Implementation size
+`src/copilot/` contains about 1,376 lines of code (excluding blank lines, comments and docstrings), above the
+800–1,200 lines suggested in the project brief. Before the prompt/tool iterations the code was 1,202 lines; the
+174 added lines are the v2–v5 guardrails — retrying malformed tool calls, slimming the explanation payload, the
+final-answer number guard, clearer UNSUPPORTED messages and observation-set aliases — each added to fix a
+failure we measured (section 7). We kept them rather than trim the code back to the target.
 
 ## 4. Dataset
 
@@ -103,7 +119,7 @@ from the specification, used for tuning; 10 **held-out** queries written by us, 
 | v5, 20 queries, mean of 3 runs | [TBD] | [TBD] | [TBD] | [TBD] | [TBD] | [TBD] (excl. waits: [TBD]) |
 | v5, 20 queries, worst run | [TBD] | [TBD] | [TBD] | [TBD] | [TBD] | [TBD] |
 
-Explanation quality (manual rubric, v5 rep1): [TBD: rater A mean, rater B mean, combined mean, agreement].
+Explanation quality (manual 0–2 rubric on v5 rep1; rater A: Zain Saqib, rater B: Abdul Wasay): [TBD: rater A mean, rater B mean, combined mean, exact agreement].
 
 ## 7. Failure analysis
 
@@ -125,9 +141,9 @@ Explanation quality (manual rubric, v5 rep1): [TBD: rater A mean, rater B mean, 
 
 - **Supported subset only:** `when`, `hosts`, `ports`, JWT/request principals, CUSTOM, path templates etc. give UNSUPPORTED.
 - **Conservative, sometimes loose bounds:** unknowns in the old and new decision are treated independently, so
-  the upper bound can be much larger than necessary (e.g. S01 sparse: 2–196 while the true value is 19). This
-  is exactly what the FYP's tighter engine improves on.
-- **Simplified engine vs FYP engine;** single-workload assumption (selectors ignored); dry-run handling simplified.
+  the upper bound can be much larger than necessary (e.g. S01 sparse: 2–196 while the true value is 19). A
+  tighter engine that tracks shared unknowns would narrow this (future work).
+- **Single-workload assumption** (selectors ignored); dry-run handling simplified.
 - **Evaluation limits:** small query sets; tuning set reused across versions (optimistic); presence-based
   correctness; non-numeric faithfulness (wrong conclusions, invented facts) is judged only manually; results
   vary between runs, hence three repeat runs; free-tier rate limits affect latency.
@@ -135,7 +151,8 @@ Explanation quality (manual rubric, v5 rep1): [TBD: rater A mean, rater B mean, 
 
 ## 9. Future work
 
-- Wire the FYP engine through `FypBackend` (`BOUNDS_BACKEND=fyp`) and compare tightness on the same queries.
+- Build a tighter bounds engine (tracking unknowns shared by the old and new decision) and plug it in through
+  the `ExternalBackend` extension point (`BOUNDS_BACKEND=external`); compare tightness on the same queries.
 - Support more policy features (e.g. `hosts`, `ports`) with tests.
 - Automatic checks for non-numeric claims (e.g. direction of change vs the diff).
 - Larger held-out sets and more repeat runs; test more models.

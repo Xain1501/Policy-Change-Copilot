@@ -202,26 +202,26 @@ def test_aliases_do_not_open_other_files():
         assert run_tool("compute_bounds", {"scenario_id": "S01", "observation_set": bad})["status"] == "ERROR"
 
 
-# ---------------------------------------------------------------- Phase 12: FYP backend hook
-def test_fyp_backend_not_wired_gives_clear_error(monkeypatch):
-    monkeypatch.setenv("BOUNDS_BACKEND", "fyp")
+# ---------------------------------------------------------------- ExternalBackend extension point
+def test_external_backend_not_wired_gives_clear_error(monkeypatch):
+    monkeypatch.setenv("BOUNDS_BACKEND", "external")
     r = run_tool("compute_bounds", {"scenario_id": "S01", "observation_set": "complete"})
-    assert r["status"] == "ERROR" and r["backend"] == "fyp" and "not wired yet" in r["message"]
+    assert r["status"] == "ERROR" and r["backend"] == "external" and "No external bounds engine" in r["message"]
 
 
-def test_fyp_backend_contract():
-    """When FypBackend is wired, it must agree exactly with the builtin engine on obs_complete."""
-    from copilot.backend import REQUIRED_RESULT_KEYS, BuiltinBackend, FypBackend
+def test_external_backend_contract():
+    """When ExternalBackend is wired, it must agree exactly with the builtin engine on obs_complete."""
+    from copilot.backend import REQUIRED_RESULT_KEYS, BuiltinBackend, ExternalBackend
     from copilot.bounds import validate_observations
     from copilot.policy import load_policy_file
     obs = validate_observations(sandbox.PROJECT_ROOT / "data/observations/obs_complete.jsonl")["records"]
-    fyp, builtin = FypBackend(), BuiltinBackend()
+    external, builtin = ExternalBackend(), BuiltinBackend()
     for d in sorted((sandbox.PROJECT_ROOT / "data/scenarios").glob("S*"))[:12]:
         old, new = load_policy_file(d / "old.yaml")["policies"], load_policy_file(d / "new.yaml")["policies"]
         try:
-            got = fyp.compute(old, new, obs)
+            got = external.compute(old, new, obs)
         except NotImplementedError:
-            pytest.skip("FypBackend not wired yet (Phase 12 skeleton)")
+            pytest.skip("ExternalBackend not wired (extension point only)")
         want = builtin.compute(old, new, obs)
         assert all(k in got for k in REQUIRED_RESULT_KEYS)
         assert (got["lower"], got["upper"]) == (want["lower"], want["upper"]), d.name
