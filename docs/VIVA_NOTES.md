@@ -86,7 +86,8 @@ never used for tuning; v4 scored 100 % tool selection, 90 % faithfulness, 67 % g
 
 **19. Why three repeat runs?**
 The model's choices vary between runs (in C3b it skipped `diff_rules` for a risk question; in the v1 full run it
-called it). We report the mean and the worst run.
+called it). We report the mean and the worst run: for v5 all automatic metrics were 100 % in all three runs
+(60 answers), mean latency 2.4 s (worst run 3.3 s).
 
 **20. What did prompt iteration change?**
 v1 → v3: real tool calls only, no guessing, no numbers from instructions, describe risk direction instead of
@@ -98,8 +99,9 @@ the faithfulness metric; prevented by prompt rules and now by the guard in code.
 
 **22. Which failures do your metrics NOT catch?**
 Non-numeric errors: a wrong conclusion ("widening to `*` is low risk"), an invented file path, or H05's false
-claim that Istio itself does not support CUSTOM. We found these by reading every answer; the manual rubric is
-meant to capture them.
+claim that Istio itself does not support CUSTOM. Even in the final v5 runs, one answer invented the path
+`data/S14/new.yaml`, and in the recorded demo the agent still hinted the S13 policy "would need to be modified".
+We found these by reading every answer; the manual rubric is meant to capture them.
 
 **23. Why Groq and gpt-oss-20b?**
 Free tier, OpenAI-compatible, supports tool calling; the cheapest suitable model available to our key.

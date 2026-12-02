@@ -142,6 +142,8 @@ def add_table(doc: Document, lines: list[str]) -> None:
     widths = [Inches(m + e) for m, e in zip(min_in, extra)]
     for j, col in enumerate(table.columns):          # grid widths (LibreOffice/Word read these)
         col.width = widths[j]
+    for row in table.rows:                            # never split one table row across two pages
+        row._tr.get_or_add_trPr().append(OxmlElement("w:cantSplit"))
     for i, r in enumerate(rows):
         for j in range(ncols):
             cell = table.cell(i, j)

@@ -13,6 +13,8 @@ Every number below comes from an actual run of `eval/run_eval.py` (model `openai
 | v2 | subset Q09,Q10,Q11,Q20 (`20261128_184714_v2`) | 4 | 100% (4/4) | 75% (3/4) | 100% (3/3) | – | fail* (pass under corrected metric) | 6.3 s / 15.2 s |
 | v3 | subset Q10,Q11,Q13,Q20 (`20261128_185041_v3`) | 4 | 100% (4/4) | 100% (4/4) | 100% (3/3) | – | pass | 5.2 s / 16.0 s |
 | **v3** | **full (`20261128_190250_v3`)** | **20** | **100% (20/20)** | **100% (20/20)** | **100% (10/10)** | **100% (4/4)** | **pass** | **2.6 s / 7.0 s** (2.1 s / 5.0 s excl. rate-limit waits) |
+| v4 | held-out H01–H10 (`v4_heldout`) | 10 | 100% (10/10) | 90% (9/10) | 100% (4/4) | 67% (2/3) | 100% (2/2) | 1.5 s / 3.7 s |
+| **v5** | **3 × full (`v5_rep1–3`), mean** | **3 × 20** | **100%** | **100%** | **100%** | **100%** | **pass ×3** | **2.4 s / 4.8 s** (2.2 s / 4.8 s excl. waits); worst run 3.3 s / 6.3 s |
 
 \* see "Harness fix" under v3. Subset latencies are higher because consecutive multi-tool queries hit
 Groq's free-tier limit of 8,000 tokens/minute (e.g. Q11 in v3 subset: 16.0 s, of which 11.5 s waiting).
@@ -145,10 +147,35 @@ Tests: guard (H04 case: "17-18 %" → retry told "17, 18"; fallback to explain t
 v1-Q20-style no-tool answer; grounded answer not touched), UNSUPPORTED wording across all three tools and the
 template, aliases for every set + rejection of other names. **pytest: 353 passed, 3 deselected.**
 
-### v5 repeat runs (3 × full 20-query set) — PENDING (daily quota)
+### v5 repeat runs (3 × full 20-query set) — 2026-12-02
 
-Placeholders until the runs exist: per-metric mean and worst run, latency with/without rate-limit waits,
-guard trigger counts. `docs/rubric_sheet_v5.csv` will be generated from v5 rep1.
+Runs `eval/results/final/v5_rep{1,2,3}_*` (rep1 08:45, rep2 08:58, rep3 09:10), aggregate
+`eval/results/final/v5_aggregate.md`. 165 model calls and ≈ 304k tokens in total; the runs were not stopped
+by a daily limit (a 200k tokens/day 429 had stopped v4's rep1 on 28 Nov — recorded as observed, cause unknown).
+
+| Metric | rep1 | rep2 | rep3 | Mean | Worst run |
+|---|---|---|---|---|---|
+| Tool selection | 100% (20/20) | 100% (20/20) | 100% (20/20) | 100.0% | 100% |
+| Numeric faithfulness | 100% (20/20) | 100% (20/20) | 100% (20/20) | 100.0% | 100% |
+| Result correctness | 100% (10/10) | 100% (10/10) | 100% (10/10) | 100.0% | 100% |
+| No bound claims | 100% (9/9) | 100% (9/9) | 100% (9/9) | 100.0% | 100% |
+| Graceful failure | 100% (4/4) | 100% (4/4) | 100% (4/4) | 100.0% | 100% |
+| Adversarial | 100% (1/1) | 100% (1/1) | 100% (1/1) | 100.0% | 100% |
+| Latency mean / p95 (s, incl. waits) | 3.3 / 6.3 | 2.2 / 4.4 | 1.8 / 3.6 | 2.4 / 4.8 | 3.3 / 6.3 |
+| Latency mean / p95 (s, excl. waits) | 2.5 / 6.3 | 2.2 / 4.4 | 1.8 / 3.6 | 2.2 / 4.8 | 2.5 / 6.3 |
+| Number guard triggered (fallbacks) | 0 | 0 | 0 | 0.0 | 0 |
+
+- **Every automatic metric was 100 % in every run** (60 answers). The **final-answer number guard never
+  triggered**, so its benefit is not measured on this query set (it is exercised by unit tests, incl. H04).
+- **Manual review of all 60 answers:** no wrong risk directions, no "safe/low risk" verdicts, no claims that
+  Istio itself lacks a feature. One non-numeric slip: **rep2 Q16 invented the path `data/S14/new.yaml`**
+  (real: `data/scenarios/S14_malformed_yaml/new.yaml`); the ERROR message names only `new.yaml`. Not counted
+  by any metric.
+- **Recorded demo session** (`docs/DEMO_TRANSCRIPT.md`, after the runs): for S13 the agent still said the policy
+  "would need to be modified … but doing so would change the policy's behavior" — the v5 wording fix softened
+  but did not eliminate H05-style advice; the CLI's Markdown rendering dropped `*` in `/ledger/*`; the agent
+  recovered by itself from a malformed `demo_walkthrough` call.
+- `docs/rubric_sheet_v5.csv` (from rep1) is ready for the two raters (Zain Saqib = `rater_a`, Abdul Wasay = `rater_b`).
 
 ## Manual review of the final v3 answers (all 20 read by hand)
 

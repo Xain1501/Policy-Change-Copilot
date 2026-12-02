@@ -3,9 +3,11 @@
 > Agent memory file. In a new session: read this file and `AGENT_INSTRUCTIONS.md` first, then resume at the first unfinished item.
 
 ## Current status
-**v5 repeat runs in progress (started 2026-12-02); docs being finalised.** Standalone course project (no external project link). Remaining: finish rep1–rep3 (Groq 200k tokens/day), per-metric mean + worst run, `docs/rubric_sheet_v5.csv` from rep1, fill `[TBD]` v5 numbers, regenerate report .docx/PDF, final commit "Phase 10: v5, held-out set, repeat runs", then **C5** (raters: Zain Saqib = `rater_a`, Abdul Wasay = `rater_b`).
+**DONE except CHECKPOINT C5** (manual clarity scoring by the two raters) **and the students' demo rehearsal.** All evaluation runs finished; report, docs, `.docx`/PDF and demo transcript are final apart from the rubric means (`[TBD]` in REPORT §6).
 
-Snapshot (2026-12-02): `pytest -q` → 354 passed, 1 skipped (external-backend contract test), 3 deselected (live LLM). Model `openai/gpt-oss-20b` on Groq; `PROMPT_VERSION = "v5"`. Code size ≈ 1,376 code lines (kept as is — over the 800–1200 target because of the v2–v5 guardrails; noted in the report).
+Snapshot (2026-12-02): `pytest -q` → 355 passed, 1 skipped (external-backend contract test), 3 deselected (live LLM). Model `openai/gpt-oss-20b` on Groq; `PROMPT_VERSION = "v5"`. Code ≈ 1,376 code lines (1,202 before v2; +174 guardrail lines, explained in REPORT §3.4).
+
+**To finish (C5):** Zain Saqib fills `rater_a`, Abdul Wasay fills `rater_b` in `docs/rubric_sheet_v5.csv` (0 = unclear/wrong, 1 = partly clear, 2 = clear and correct; score independently) → `python eval/run_eval.py --score-rubric docs/rubric_sheet_v5.csv` → put the means in REPORT §6 (replace the `[TBD]`) and `docs/PROMPT_ITERATIONS.md` → `python scripts/build_report.py --pdf` → commit.
 
 ## Done
 - Read `AGENT_INSTRUCTIONS.md` fully (416 lines), `README.md`, `data/README.md`, `requirements.txt`, `.env.example`, `.gitignore`.
@@ -116,12 +118,27 @@ Snapshot (2026-12-02): `pytest -q` → 354 passed, 1 skipped (external-backend c
   - **Code size kept** (1,376 code lines; 1,202 before v2 → +174 lines of v2–v5 guardrails); explained in REPORT §3.4.
   - C5 raters set: Zain Saqib = `rater_a`, Abdul Wasay = `rater_b`.
 
+- **2026-12-02 — v5 repeat runs, write-up, Phase 13 (agent, no approval needed per students):**
+  - `AGENT_INSTRUCTIONS.md`: one-line note at the top (FYP references come from the original spec and do not apply; standalone project). Brief otherwise unchanged.
+  - **v5 runs** rep1/rep2/rep3 (08:45–09:23, not stopped by any limit; 165 model calls, ≈ 304k tokens): **100 % on every metric in all 3 runs** (tool selection, faithfulness, correctness, no-bound claims, graceful failure, adversarial); latency mean 2.4 / p95 4.8 s (excl. waits 2.2 / 4.8 s), worst run 3.3 / 6.3 s; **number guard triggered 0 times**. Aggregation via new `run_eval.py --aggregate` (+ test) → `eval/results/final/v5_aggregate.md`; per-run summaries/CSVs in `eval/results/final/` (secret scan clean).
+  - Manual review of all 60 answers: one non-numeric slip (rep2 Q16 invented `data/S14/new.yaml`).
+  - `docs/DEMO_TRANSCRIPT.md`: real CLI session recorded by the agent (`/trace on`, 3 checkpoint questions + S13), verbatim, with observations: S10 answer skipped `diff_rules`; agent recovered from a malformed `demo_walkthrough` call; CLI Markdown dropped `*` in `/ledger/*`; S13 answer still hinted the policy "would need to be modified" (H05 fix softened, not eliminated); rate-limit waits 15 s / 33 s.
+  - REPORT.md filled (v5 rows, failure analysis, limitations/future work, date "2 December 2026" = final build date); rubric line left `[TBD]`. PROMPT_ITERATIONS v5 results + summary rows; VIVA_NOTES #19/#22 updated. `docs/rubric_sheet_v5.csv` from v5 rep1. `REPORT.docx`/`REPORT.pdf` rebuilt (6 pages; table rows no longer split across pages).
+  - **Phase 13 / Definition of Done (Section 11):**
+    - [x] `pytest -q` passes (355 passed, 1 skipped, 3 deselected); invariants 5.6 green.
+    - [x] CLI works for the three checkpoint questions; `/trace on` shows tool calls (`docs/DEMO_TRANSCRIPT.md`).
+    - [x] Sandbox blocks `manifest.json`, `.env`, `../` and absolute external paths (tests in `tests/test_tools.py`).
+    - [~] Evaluation completed; real numbers for metrics 1–5; failures analysed; iterations logged — **metric 6 (explanation quality) pending C5**.
+    - [x] REPORT, ARCHITECTURE, VIVA_NOTES, README written; Istio Apache-2.0 attribution present.
+    - [x] Backend interface exists (`ExternalBackend` extension point; spec's FYP wiring not applicable — standalone project).
+    - [~] Demo transcript saved — **students have not yet rehearsed the demo**.
+    - [x] No secrets in git: literal `git log -p | grep -i key` → 258 lines, all ordinary words ("key", `KEYWORDS`, "API keys"); 0 `gsk_` tokens, 0 org ids, 0 key-like assigned values; `.env` ignored and untracked.
+    - [~] PROGRESS says DONE — done except C5 and the rehearsal.
+
 ## Next
-0. **On "resume" — v5 repeat runs** (Groq TPD 200k rolling; one full run ≈ 105k tokens → at most ~1.9 runs per 24 h): run `--label rep1`, `rep2`, `rep3` sequentially (the harness stops+saves at the daily limit; finish a partial run with `--only <remaining IDs> --label repN_rest`). Then: per-metric mean and worst run across rep1–rep3 + latency with/without waits + guard triggers; copy summaries/CSVs into `eval/results/final/` (scan for key/org id); `docs/rubric_sheet_v5.csv` from v5 rep1; fill `[TBD]` v5 numbers in REPORT/PROMPT_ITERATIONS; commit "Phase 10: v5, held-out set, repeat runs".
-1. **CHECKPOINT C5** — two students independently score every answer in `docs/rubric_sheet_v5.csv` (from v5 rep1; NOT v3/v4) (0 = unclear/wrong, 1 = partly clear, 2 = clear and correct) in columns `rater_a` / `rater_b`; then `python eval/run_eval.py --score-rubric docs/rubric_sheet_v3.csv` → rater means, combined mean, exact-agreement count. Record the result here and in `docs/PROMPT_ITERATIONS.md` / the report (metric 6).
-2. **Phase 11** — `README.md`, `docs/ARCHITECTURE.md`, `docs/REPORT.md`, `docs/VIVA_NOTES.md` → **CHECKPOINT C6** (export as .docx/PDF?). Needs title-page details from the students.
-3. ~~Phase 12 / C7~~ — **not applicable** (standalone course project, decided 2026-12-02); `ExternalBackend` stays as a documented extension point.
-4. Phase 13 — final verification (`pytest -q`, `docs/DEMO_TRANSCRIPT.md`, latest eval summary, Section 11 checklist, PROGRESS → DONE).
+1. **CHECKPOINT C5** (students): score `docs/rubric_sheet_v5.csv` — see "To finish" above. Then the agent fills the rubric means, rebuilds the report and commits.
+2. Students rehearse the demo once (`python -m copilot.cli`, `/trace on`; questions in `docs/DEMO_TRANSCRIPT.md`).
+3. Optional future work (not required): full paths in ERROR messages; escape `*` in CLI rendering; stronger S13 wording.
 
 ## Decisions
 - **LLM provider: Groq free tier** (OpenAI-compatible): `LLM_PROVIDER=openai_compat`, `OPENAI_BASE_URL=https://api.groq.com/openai/v1`, **`LLM_MODEL=openai/gpt-oss-20b`** (chosen in Phase 4; `llama-3.3-70b-versatile` no longer exists on Groq). Fallback if needed: `openai/gpt-oss-120b`.
@@ -151,10 +168,10 @@ Snapshot (2026-12-02): `pytest -q` → 354 passed, 1 skipped (external-backend c
 - [x] Phase 7 — explain_result + verifier
 - [x] Phase 8 — demo_walkthrough
 - [x] Phase 9 — CLI → C3b ✔ (run by agent; 1 issue deferred to Phase 10 prompt iteration)
-- [ ] Phase 10 — Evaluation → C4 ✔; held-out ✔ (v4); v5 repeat runs pending (daily quota); C5 pending
-- [ ] Phase 11 — Docs & report → C6 ✔ (.docx + PDF built; [TBD] only for v5 numbers, rubric means, commit hash)
+- [x] Phase 10 — Evaluation → C4 ✔; held-out ✔ (v4); v5 3 repeat runs ✔; **C5 pending**
+- [x] Phase 11 — Docs & report → C6 ✔ (.docx + PDF final except rubric means)
 - [x] Phase 12 — pluggable backend → C7 **not applicable** (standalone project; `ExternalBackend` extension point + contract test)
-- [ ] Phase 13 — Final verification
+- [x] Phase 13 — Final verification (done except C5 metric and demo rehearsal)
 
 ## Commands
 Activate the virtual environment first:
