@@ -2,7 +2,7 @@
 
 **Recorded by the agent (Claude Code), not by the students**, on 2026-12-02 09:24, by piping these inputs into the real
 CLI (`python -m copilot.cli`): `/trace on`, the three checkpoint questions, one failure case, `/quit`.
-Model `openai/gpt-oss-20b` on Groq (free tier) · prompt/code version `v5` · commit `2d02c6d`.
+Model `openai/gpt-oss-20b` on Groq (free tier) · prompt/code version `v5` · commit `51ffb87`.
 The output below is verbatim (terminal colours removed by piping; trailing spaces trimmed). Lines starting
 with `->` are the tool trace: which tool the agent chose, its arguments and the returned status.
 

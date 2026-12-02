@@ -135,6 +135,8 @@ Snapshot (2026-12-02): `pytest -q` → 355 passed, 1 skipped (external-backend c
     - [x] No secrets in git: literal `git log -p | grep -i key` → 258 lines, all ordinary words ("key", `KEYWORDS`, "API keys"); 0 `gsk_` tokens, 0 org ids, 0 key-like assigned values; `.env` ignored and untracked.
     - [~] PROGRESS says DONE — done except C5 and the rehearsal.
 
+- **2026-12-02 — published to GitHub:** https://github.com/Xain1501/Policy-Change-Copilot (public), branch `main`. Before the first push, all 22 commits were rewritten (git filter-branch) to the GitHub private email `135007714+Xain1501@users.noreply.github.com` / name `Xain1501`, so the personal email is not public (students chose this); the repo's local git identity now uses the same noreply address. All commit IDs changed (the DEMO_TRANSCRIPT reference was updated). A local branch `backup-before-email-rewrite` keeps the old history and is NOT pushed. Pre-push scan of all 125 files and the whole history: no keys, org ids, personal email or home paths.
+
 ## Next
 1. **CHECKPOINT C5** (students): score `docs/rubric_sheet_v5.csv` — see "To finish" above. Then the agent fills the rubric means, rebuilds the report and commits.
 2. Students rehearse the demo once (`python -m copilot.cli`, `/trace on`; questions in `docs/DEMO_TRANSCRIPT.md`).
